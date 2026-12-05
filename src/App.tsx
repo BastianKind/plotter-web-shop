@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Footer, Header } from './components/Header';
 import { HelpDialog } from './components/HelpDialog';
 import { ToastProvider } from './components/Toast';
@@ -8,6 +8,21 @@ import { Design } from './pages/Design';
 import { Recipients } from './pages/Recipients';
 import { ThankYou } from './pages/ThankYou';
 import { ShopProvider, useShop } from './state/shop';
+
+// The admin page (and the plotting code and pen fonts it needs) loads only when someone opens it.
+const Admin = lazy(() => import('./pages/Admin'));
+
+const isAdminHash = () => window.location.hash.startsWith('#/admin');
+
+function useAdminRoute() {
+  const [admin, setAdmin] = useState(isAdminHash);
+  useEffect(() => {
+    const onHash = () => setAdmin(isAdminHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  return admin;
+}
 
 function Shell() {
   const { state } = useShop();
@@ -48,6 +63,17 @@ function Shell() {
 }
 
 export default function App() {
+  const admin = useAdminRoute();
+  if (admin) {
+    return (
+      <div className="app">
+        <Suspense fallback={<p className="container empty-note">Loading the admin…</p>}>
+          <Admin />
+        </Suspense>
+        <Footer />
+      </div>
+    );
+  }
   return (
     <ShopProvider>
       <ToastProvider>

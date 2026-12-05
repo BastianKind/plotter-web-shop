@@ -80,6 +80,9 @@ export function Footer() {
       <div className="container footer-inner">
         <span>© 2026 Plotter studio</span>
         <span>Thoughtful by design. Personal by nature.</span>
+        <a href="#/admin" className="footer-link">
+          Admin
+        </a>
       </div>
     </footer>
   );
