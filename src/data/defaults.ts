@@ -73,12 +73,12 @@ function copiesItems(format: FormatKey): Item[] {
       { id: newId(), kind: 'text', x: 20, y: 46, w: 108, h: 120, size: 'medium', align: 'left', text: A5_COPIES },
     ];
   }
+  // Centred and 10 mm in from every edge, clear of the plotter's magnets.
   return [
-    { id: newId(), kind: 'icon', icon: 'flower', x: 5, y: 5, w: 11, h: 11 },
-    { id: newId(), kind: 'text', x: 20, y: 6.5, w: 60, h: 8, size: 'medium', align: 'right', text: 'Keller Florals' },
-    { id: newId(), kind: 'text', x: 5, y: 23, w: 75, h: 9, size: 'large', align: 'left', text: 'Lena Keller' },
-    { id: newId(), kind: 'text', x: 5, y: 32, w: 75, h: 6, size: 'small', align: 'left', text: 'Florist & Owner' },
-    { id: newId(), kind: 'text', x: 5, y: 44, w: 75, h: 6, size: 'small', align: 'left', text: 'lena@kellerflorals.ch · 071 222 33 44' },
+    { id: newId(), kind: 'icon', icon: 'flower', x: 37.5, y: 10, w: 10, h: 10 },
+    { id: newId(), kind: 'text', x: 10, y: 21, w: 65, h: 8, size: 'large', align: 'center', text: 'Lena Keller' },
+    { id: newId(), kind: 'text', x: 10, y: 30, w: 65, h: 5, size: 'small', align: 'center', text: 'Florist & Owner · Keller Florals' },
+    { id: newId(), kind: 'text', x: 10, y: 37, w: 65, h: 7, size: 'small', align: 'center', text: 'lena@kellerflorals.ch · 071 222 33 44' },
   ];
 }
 
@@ -96,15 +96,15 @@ export function defaultItems(format: FormatKey, mode: Mode): Item[] {
     ];
   }
   return [
-    { id: newId(), kind: 'icon', icon: 'sparkle', x: 38, y: 5, w: 9, h: 9 },
-    { id: newId(), kind: 'text', x: 6, y: 16, w: 73, h: 15, size: 'large', align: 'center', text: bulk ? 'Thank you, {first_name}!' : 'Nice to meet you.' },
+    { id: newId(), kind: 'icon', icon: 'sparkle', x: 38.5, y: 10, w: 8, h: 8 },
+    { id: newId(), kind: 'text', x: 10, y: 19, w: 65, h: 16, size: 'large', align: 'center', text: bulk ? 'Thank you, {first_name}!' : 'Nice to meet you.' },
     {
       id: newId(),
       kind: 'text',
-      x: 6,
+      x: 10,
       y: 37,
-      w: 73,
-      h: 8,
+      w: 65,
+      h: 7,
       size: 'small',
       align: 'center',
       text: bulk ? 'plotter studio · St. Gallen' : 'Jamie Park · hello@jamie.studio',

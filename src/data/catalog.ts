@@ -13,7 +13,7 @@ export interface FormatInfo {
   /** Used for counts, e.g. "50 business cards". */
   plural: string;
   badge?: string;
-  /** Page margin in mm that the align buttons snap to. */
+  /** Page margin in mm that the align buttons snap to. At least 10 mm: the plotter holds the paper with magnets at the edges. */
   margin: number;
   /** Handwriting sizes in mm, before the handwriting style's own factor. */
   type: { small: number; medium: number; large: number; lead: number };
@@ -57,7 +57,7 @@ export const FORMATS: Record<FormatKey, FormatInfo> = {
     orientation: 'Landscape',
     noun: 'card',
     plural: 'business cards',
-    margin: 5,
+    margin: 10,
     type: { small: 2.8, medium: 4, large: 6, lead: 6.2 },
   },
 };

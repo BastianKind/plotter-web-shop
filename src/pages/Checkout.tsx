@@ -6,9 +6,10 @@ import { Tooltip } from '../components/Tooltip';
 import { UiIcon } from '../components/UiIcon';
 import { FORMATS, HANDS, INKS, PRICES } from '../data/catalog';
 import { arrivalRange, orderNumber } from '../lib/dates';
+import { saveOrder } from '../lib/orders';
 import { COPIES_LETTER_MAX, bulkQuote, chf, copiesQuote, singleQuote } from '../lib/pricing';
 import { MAX_COPIES, useShop } from '../state/shop';
-import type { Mode, Shipping } from '../types';
+import type { Mode, PlacedOrder, Shipping } from '../types';
 
 type Pay = 'card' | 'twint' | 'invoice';
 
@@ -111,20 +112,29 @@ export function Checkout() {
       document.getElementById(first === 'consent' ? 'co-consent' : `co-${first}`)?.focus();
       return;
     }
-    dispatch({
-      type: 'PLACE_ORDER',
-      order: {
-        number: orderNumber(),
-        mode,
-        firstName: form.name.trim().split(/\s+/)[0] ?? '',
-        email: form.email.trim(),
-        count,
-        total,
-        direct: bulk ? state.delivery === 'direct' : !copies,
-        express: !bulk && !parcel && shipping === 'express',
-        placedAt: Date.now(),
-      },
+    const order: PlacedOrder = {
+      number: orderNumber(),
+      mode,
+      firstName: form.name.trim().split(/\s+/)[0] ?? '',
+      email: form.email.trim(),
+      count,
+      total,
+      direct: bulk ? state.delivery === 'direct' : !copies,
+      express: !bulk && !parcel && shipping === 'express',
+      placedAt: Date.now(),
+    };
+    // No backend yet: keep the full order in this browser so the admin page can plot it.
+    saveOrder({
+      ...order,
+      status: 'new',
+      customer: { name: form.name.trim(), company: form.company.trim(), street: form.street.trim(), plz: form.plz.trim(), city: form.city.trim(), country: form.country },
+      format: state.format,
+      look: state.look,
+      items: state.items,
+      recipients: bulk ? state.recipients : [],
+      envelope: bulk ? state.bulkEnvelopes : envelope,
     });
+    dispatch({ type: 'PLACE_ORDER', order });
   };
 
   const payLabel = pay === 'twint' ? `Pay ${chf(total)} with TWINT` : pay === 'invoice' ? `Place order · ${chf(total)}` : `Pay ${chf(total)} & place order`;
