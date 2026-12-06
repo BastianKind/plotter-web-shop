@@ -1893,3 +1893,16 @@
   display: grid;
   gap: 4px;
 }
+
+.admin-height {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.admin-height .input {
+  width: auto;
+  max-width: 100%;
+}

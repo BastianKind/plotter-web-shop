@@ -1,10 +1,11 @@
 // File exports for a Bambu Lab A1 with a pen holder on the toolhead. Set up for the rigid
 // screw-in "pen plotter v1" holder (https://makerworld.com/en/models/3023537) with a Stabilo pen:
-//  - The pen tip sits a fixed distance below the nozzle (measured: 2.6 mm). There is no spring, so
+//  - The pen tip sits a fixed distance below the nozzle (2.3 mm with the v1 pen spacer, from the
+//    pen-height test; a ruler said 2.6). There is no spring, so
 //    pen down = that depth + paper thickness − a small press, pen up = depth + paper + a lift.
 //  - The nozzle probes the bed while homing; a pen sticking out below it would hit first. So the
 //    G-code homes, then pauses so the pen can be fitted, then draws.
-//  - Press depth differs per pen and paper: toPressTest draws lines at increasing press to pick one.
+//  - The pen's height in a rigid holder is never exact: toHeightTest steps it down 0.1 mm per row to find it.
 //  - The STL export suits spring-loaded holders sliced with a profile (e.g. TeQiller's A1 Plotter
 //    Module); with a rigid holder the slicer's 0.2 mm first layer would drive the pen into the bed.
 import { FORMATS } from '../../data/catalog';
@@ -40,6 +41,17 @@ export interface MachineSettings {
   zSpeed: number;
   /** Pause after homing so the pen can be fitted (it would hit the bed while the nozzle probes). */
   pauseToLowerPen: boolean;
+  /**
+   * 0: pauses wait for Resume on the printer. The A1's pause routine sets the nozzle to 90 °C and
+   * Resume waits for the temperature from before the pause, so the file sets 90 °C itself first.
+   * Above 0: pauses are a fixed wait of this many seconds instead, and the nozzle stays cold.
+   */
+  pauseSeconds: number;
+  /**
+   * Probe the plate under the paper after homing (G29) and switch on mesh compensation, so the pen
+   * follows a warped or tilted plate. Without it every 0.1 mm of plate height shows in the line.
+   */
+  levelBed: boolean;
   /** Also draw a frame inside the paper edges, to check the alignment and measure the pen offset. */
   outline: boolean;
   /** STL ribbon width and height, mm. */
@@ -64,7 +76,8 @@ export const DEFAULT_SETTINGS: MachineSettings = {
   },
   penOffsetX: 0,
   penOffsetY: 0,
-  penDepth: 2.6,
+  // Calibrated with the pen-height test (pen fitted with the v1 spacer, Stabilo, plate leveled).
+  penDepth: 2.3,
   press: 0.3,
   lift: 2,
   // Felt-tip pens like Stabilo get thin, broken lines when they move fast.
@@ -72,6 +85,8 @@ export const DEFAULT_SETTINGS: MachineSettings = {
   travelSpeed: 150,
   zSpeed: 20,
   pauseToLowerPen: true,
+  pauseSeconds: 0,
+  levelBed: true,
   outline: false,
   stlWidth: 0.45,
   stlHeight: 0.2,
@@ -151,6 +166,29 @@ interface Job {
   zDown: number[];
 }
 
+/** Nozzle temperature the A1 firmware holds during a pause (measured on the user's A1). */
+const PAUSE_TEMP = 90;
+
+/**
+ * Wait for the user. `M400 U1` runs the printer's own pause: it heats the nozzle to PAUSE_TEMP and,
+ * on Resume, waits until the nozzle is back at the temperature set before the pause. Starting from
+ * a cold nozzle that meant a long cool-down, so the target is set to PAUSE_TEMP first and switched
+ * off again after Resume. A timed pause (M400 S) skips the pause routine and never heats.
+ */
+function pause(s: MachineSettings, what: string): string[] {
+  if (s.pauseSeconds > 0) {
+    const sec = Math.round(s.pauseSeconds);
+    return ['M400', `; >>> WAITING ${sec} s: ${what}. The printer carries on by itself.`, `M400 S${sec}`];
+  }
+  return [
+    'M400',
+    `M104 S${PAUSE_TEMP} ; the pause heats the nozzle to ${PAUSE_TEMP} anyway; with this target Resume needn't wait for it to cool`,
+    `; >>> PAUSED: ${what}, then press Resume.`,
+    'M400 U1',
+    'M104 S0 ; nozzle off again',
+  ];
+}
+
 function buildGcode(format: FormatKey, jobs: Job[], s: MachineSettings, title: string): string {
   const to = toNozzle(s, format);
   const F = FORMATS[format];
@@ -172,7 +210,7 @@ function buildGcode(format: FormatKey, jobs: Job[], s: MachineSettings, title: s
     `; Pen offset (nozzle - pen): X${fmt(s.penOffsetX)} Y${fmt(s.penOffsetY)}`,
     `; Speeds: draw ${s.drawSpeed} mm/s, travel ${s.travelSpeed} mm/s, Z ${s.zSpeed} mm/s`,
     `; Sheets: ${jobs.length} | estimated ${Math.ceil(total / 60)} min`,
-    `; No heating, no extrusion.${s.pauseToLowerPen ? ' Start WITHOUT the pen fitted: the nozzle probes the bed while homing.' : ''}`,
+    `; No extrusion.${s.pauseSeconds > 0 ? ' No heating.' : ` Pauses warm the nozzle to ${PAUSE_TEMP} C (printer firmware).`}${s.pauseToLowerPen ? ' Start WITHOUT the pen fitted: the nozzle probes the bed while homing.' : ''}`,
     '',
     '; ===== start =====',
     'M73 P0 R' + Math.ceil(total / 60),
@@ -191,12 +229,24 @@ function buildGcode(format: FormatKey, jobs: Job[], s: MachineSettings, title: s
     'G28 ; home all axes - no pen below the nozzle now',
     `G1 Z${fmt(high)} F${fZ}`,
   );
+  if (s.levelBed) {
+    // Same as Bambu's own start G-code: ABL on, then a mesh over the area that gets drawn on.
+    const [x0, y0] = to([0, F.h]);
+    const [x1, y1] = to([F.w, 0]);
+    const lo = (v: number) => Math.min(BED.w - 10, Math.max(0, v));
+    const ax = lo(x0);
+    const ay = lo(y0);
+    push(
+      'G29.2 S1 ; bed mesh compensation on',
+      `G29 A1 X${fmt(ax)} Y${fmt(ay)} I${fmt(Math.max(10, Math.min(BED.w, x1) - ax))} J${fmt(Math.max(10, Math.min(BED.h, y1) - ay))} ; probe the plate under the paper (nozzle, no pen yet)`,
+      'M400',
+      `G1 Z${fmt(high)} F${fZ}`,
+    );
+  }
   if (s.pauseToLowerPen) {
     push(
       `G1 X${fmt(BED.w / 2)} Y${fmt(BED.h - 20)} F${fTravel} ; bring the bed forward`,
-      'M400',
-      `; >>> PAUSED: fit the pen (tip ${fmt(s.penDepth)} mm below the nozzle), check the paper, then press Resume.`,
-      'M400 U1',
+      ...pause(s, `fit the pen (tip ${fmt(s.penDepth)} mm below the nozzle) and check the paper`),
     );
   }
 
@@ -209,9 +259,7 @@ function buildGcode(format: FormatKey, jobs: Job[], s: MachineSettings, title: s
       push(
         `G1 Z${fmt(high)} F${fZ}`,
         `G1 X${fmt(BED.w / 2)} Y${fmt(BED.h - 20)} F${fTravel}`,
-        'M400',
-        `; >>> PAUSED: put in a fresh sheet (${job.label}) at the same spot, then press Resume.`,
-        'M400 U1',
+        ...pause(s, `put in a fresh sheet (${job.label}) at the same spot`),
       );
     }
     push(`G1 Z${fmt(z.up)} F${fZ}`);
@@ -262,39 +310,37 @@ export function toGcode(format: FormatKey, sheets: Sheet[], s: MachineSettings, 
 }
 
 /** Press depths the pen-height test tries, mm past "tip just touches the paper". */
-export const PRESS_STEPS = [0, 0.1, 0.2, 0.3, 0.4, 0.5];
-
 /**
- * Pen-height test: one 40 mm line per press depth, top to bottom, near the paper's top-left.
- * Each line has as many short ticks after it as its number (1 tick = press 0.0, 6 ticks = 0.5).
+ * Pen-height test: a ladder of lines that steps the pen down 0.1 mm per row, from 1 mm above the
+ * height where the tip should touch the paper to 1 mm below it. Whatever the pen's real height,
+ * some rows draw nothing and some draw clean lines; the best row gives the pen depth.
+ * Always on an A5 sheet (A5 placement and thickness); row n lies n cm below the paper's top edge.
  */
-export function toPressTest(format: FormatKey, s: MachineSettings): string {
-  const F = FORMATS[format];
-  const m = Math.min(10, F.w * 0.08);
-  const gap = Math.min(7, (F.h - 2 * m) / PRESS_STEPS.length);
-  const len = Math.min(40, F.w - 2 * m - 20);
-  const touch = penHeights(s, format).touch;
+// 19 rows, 1 cm apart from 1 cm below the top edge: the last one is 2 cm above A5's bottom edge.
+export const HEIGHT_TEST = { rows: 19, top: 0.8, step: 0.1 };
+
+/** Nozzle Z of row `row` (1 = top) in a height test made with these settings. */
+export function heightTestZ(s: MachineSettings, row: number): number {
+  return round(penHeights(s, 'a5').touch + HEIGHT_TEST.top - (row - 1) * HEIGHT_TEST.step);
+}
+
+/** Pen depth that makes the pen draw at the height of `row`, the best row of a height test made with these settings. */
+export function penDepthFromRow(s: MachineSettings, row: number): number {
+  return round(heightTestZ(s, row) + s.press - s.paper.a5.thickness, 2);
+}
+
+export function toHeightTest(s: MachineSettings): string {
   const strokes: Polyline[] = [];
   const zDown: number[] = [];
-  PRESS_STEPS.forEach((press, i) => {
-    const y = m + i * gap;
-    const zd = Math.max(0, touch - press);
+  for (let row = 1; row <= HEIGHT_TEST.rows; row++) {
     strokes.push([
-      [m, y],
-      [m + len, y],
+      [20, row * 10],
+      [80, row * 10],
     ]);
-    zDown.push(zd);
-    for (let t = 0; t <= i; t++) {
-      const x = m + len + 3 + t * 1.5;
-      strokes.push([
-        [x, y - 1],
-        [x, y + 1],
-      ]);
-      zDown.push(zd);
-    }
-  });
-  const job: Job = { label: 'pen-height test', strokes, zDown };
-  return buildGcode(format, [job], s, `Pen-height test on ${F.label}: lines at press ${PRESS_STEPS.join(', ')} mm (top to bottom)`);
+    zDown.push(Math.max(0, heightTestZ(s, row)));
+  }
+  const rows = zDown.map((z, i) => `row ${i + 1} Z${fmt(z)}`).join(', ');
+  return buildGcode('a5', [{ label: 'pen-height test', strokes, zDown }], s, `Pen-height test on A5, top to bottom (row n is n cm below the top edge): ${rows}`);
 }
 
 /**

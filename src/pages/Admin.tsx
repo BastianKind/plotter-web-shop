@@ -4,7 +4,7 @@ import { PaperSurface } from '../components/Paper';
 import { UiIcon } from '../components/UiIcon';
 import { FORMATS, HANDS, INKS } from '../data/catalog';
 import { deleteOrder, loadOrders, restoreDemoOrders, STATUS_LABEL, updateOrder, type OrderStatus, type StoredOrder } from '../lib/orders';
-import { BED, DEFAULT_SETTINGS, OUTLINE_INSET, download, estimateSeconds, outOfBed, penHeights, PRESS_STEPS, stlPlacement, toGcode, toPressTest, toStl, toSvg, type MachineSettings, type PaperPlacement, type Sheet } from '../lib/plot/export';
+import { BED, DEFAULT_SETTINGS, OUTLINE_INSET, download, estimateSeconds, outOfBed, HEIGHT_TEST, heightTestZ, penDepthFromRow, penHeights, stlPlacement, toGcode, toHeightTest, toStl, toSvg, type MachineSettings, type PaperPlacement, type Sheet } from '../lib/plot/export';
 import { HAND_TO_STROKE, STROKE_FONTS, type StrokeFontKey } from '../lib/plot/font';
 import { buildPlot, plotStats, type Plot } from '../lib/plot/plot';
 import { chf } from '../lib/pricing';
@@ -61,6 +61,42 @@ function NumField({ label, value, onChange, step = 1, unit }: { label: string; v
       </label>
       <input id={id} className="input" type="number" step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
     </div>
+  );
+}
+
+function HeightFromTest({ settings, onApply }: { settings: MachineSettings; onApply: (penDepth: number) => void }) {
+  const [row, setRow] = useState(0);
+  const [applied, setApplied] = useState<number | null>(null);
+  const depth = row ? penDepthFromRow(settings, row) : null;
+  const apply = () => {
+    if (depth == null) return;
+    onApply(depth);
+    setApplied(depth);
+    setRow(0);
+  };
+  return (
+    <span className="admin-height">
+      <select
+        className="input"
+        value={row}
+        aria-label="Best row of the pen-height test"
+        onChange={(e) => {
+          setRow(Number(e.target.value));
+          setApplied(null);
+        }}
+      >
+        <option value={0}>Best row…</option>
+        {Array.from({ length: HEIGHT_TEST.rows }, (_, i) => i + 1).map((r) => (
+          <option key={r} value={r}>
+            Row {r} ({r} cm from the top) · Z {heightTestZ(settings, r).toFixed(2)}
+          </option>
+        ))}
+      </select>
+      <button type="button" className="btn btn-ghost" disabled={depth == null} onClick={apply}>
+        Use it{depth != null ? `: pen tip ${depth} mm below the nozzle` : ''}
+      </button>
+      {applied != null && <span className="muted small">Saved: {applied} mm. A new test now starts from this height.</span>}
+    </span>
   );
 }
 
@@ -205,6 +241,18 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
           <input type="checkbox" checked={settings.pauseToLowerPen} onChange={(e) => set('pauseToLowerPen')(e.target.checked)} />
           <span>Pause after homing so I can fit the pen (start without it: the nozzle probes the bed while homing)</span>
         </label>
+        <div className="admin-grid">
+          <NumField label="Timed pauses (0 = wait for Resume)" unit="s" step={10} value={settings.pauseSeconds} onChange={(v) => set('pauseSeconds')(Math.max(0, v || 0))} />
+        </div>
+        <p className="muted small">
+          {settings.pauseSeconds > 0
+            ? `Each pause is a ${Math.round(settings.pauseSeconds)} s wait, then the printer carries on by itself. The nozzle stays cold.`
+            : 'The printer’s own pause warms the nozzle to 90 °C (careful when fitting the pen). Resume then continues right away instead of waiting for the nozzle to cool. Set a time here to skip the heating.'}
+        </p>
+        <label className="check">
+          <input type="checkbox" checked={settings.levelBed} onChange={(e) => set('levelBed')(e.target.checked)} />
+          <span>Level the plate under the paper before drawing (G29, about a minute, before the pen goes in). The pen then follows the plate’s own unevenness.</span>
+        </label>
         <label className="check">
           <input type="checkbox" checked={settings.outline} onChange={(e) => set('outline')(e.target.checked)} />
           <span>
@@ -226,8 +274,8 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         <button type="button" className="btn btn-primary" onClick={exportGcode} disabled={!plot.strokes.length}>
           <UiIcon name="download" /> G-code for the A1
         </button>
-        <button type="button" className="btn btn-secondary" onClick={() => download(`pen-height-test-${order.format}.gcode`, toPressTest(order.format, settings), 'text/plain')}>
-          <UiIcon name="download" /> Pen-height test
+        <button type="button" className="btn btn-secondary" onClick={() => download('pen-height-test-a5.gcode', toHeightTest(settings), 'text/plain')}>
+          <UiIcon name="download" /> Pen-height test (A5)
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => download(`${base}.stl`, toStl(plot, settings), 'model/stl')} disabled={!plot.strokes.length}>
           <UiIcon name="download" /> STL
@@ -250,9 +298,10 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
               </span>
             </li>
             <li>Take the pen out of the holder, then start the file (copy it to the SD card, or Bambu Studio: File → Import → G-code, then Print).</li>
-            <li>When the printer pauses after homing, screw the pen in so its tip sits {settings.penDepth} mm below the nozzle and press Resume.</li>
+            <li>When the printer pauses after homing, screw the pen in so its tip sits {settings.penDepth} mm below the nozzle{settings.pauseSeconds > 0 ? ` within ${Math.round(settings.pauseSeconds)} s; the printer carries on by itself` : ' and press Resume'}.</li>
             <li>
-              First time with a pen or paper: run the pen-height test. It draws {PRESS_STEPS.length} lines at press {PRESS_STEPS.join(', ')} mm, top to bottom (the number of ticks after a line is its position). Put the first clean, unbroken line’s value in “Press”.
+              Pen height: fit the pen the same way every time (same spacer), then run the pen-height test on an A5 sheet. It draws {HEIGHT_TEST.rows} lines, stepping the pen {HEIGHT_TEST.step} mm lower per row, from {HEIGHT_TEST.top} mm above where the tip should touch to {((HEIGHT_TEST.rows - 1) * HEIGHT_TEST.step - HEIGHT_TEST.top).toFixed(1)} mm below it. Row n is n cm below the top edge. You can stop the print once the lines get clearly thicker, so the tip isn’t pushed further. Then pick the row that looks best (even from start to end, not squashed):
+              <HeightFromTest settings={settings} onApply={(penDepth) => setSettings((s) => ({ ...s, penDepth }))} />
             </li>
           </ol>
         </div>
