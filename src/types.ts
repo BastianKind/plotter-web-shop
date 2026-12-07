@@ -69,9 +69,21 @@ export interface Recipient {
   city: string;
 }
 
+/**
+ * The customer's own letters, written once on the writing pad. Strokes are kept as written
+ * (pad units, y up, baseline at 0, see PAD in lib/handwriting.ts) so they can be re-processed later.
+ */
+export interface Handwriting {
+  /** Per character: one or more versions, each a list of strokes of [x, y] points. */
+  glyphs: Record<string, number[][][][]>;
+  updatedAt: number;
+}
+
 export interface Look {
   hand: HandKey;
   ink: InkKey;
+  /** Only used with hand 'own'. Kept when another style is picked, so switching back doesn't lose it. */
+  handwriting?: Handwriting;
 }
 
 export interface PlacedOrder {

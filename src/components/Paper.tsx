@@ -1,6 +1,9 @@
-import type { CSSProperties } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import { FORMATS, HANDS, INKS } from '../data/catalog';
+import { handwritingFont, useStandIn, writtenCount } from '../lib/handwriting';
 import { FIELD_LABEL, tokenize } from '../lib/personalize';
+import { layoutText } from '../lib/plot/layout';
+import type { Polyline } from '../lib/plot/svgpath';
 import type { FormatKey, Item, Look, Recipient, TextItem } from '../types';
 import { PaperIcon } from './PaperIcon';
 
@@ -27,7 +30,44 @@ function Line({ line, recipient }: { line: string; recipient: Recipient | null }
   );
 }
 
+const pathOf = (lines: Polyline[]) => lines.map((l) => 'M' + l.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')).join('');
+
+/**
+ * The customer's own handwriting, drawn with the same strokes and layout the pen will use.
+ * Letters not written yet come from the stand-in font and show lighter.
+ */
+function OwnHandText({ item, format, look, recipient, scale }: { item: TextItem; format: FormatKey; look: Look; recipient: Recipient | null; scale: number }) {
+  const standIn = useStandIn();
+  const hw = look.handwriting!;
+  const res = useMemo(() => {
+    const sizes = FORMATS[format].type;
+    const body = item.size === 'mixed' ? sizes.medium : sizes[item.size];
+    const raw = item.text.split('\n');
+    const leadIdx = item.size === 'mixed' ? raw.findIndex((l) => l.trim() !== '') : -1;
+    const paras = raw.map((line, i) => ({
+      text: tokenize(line)
+        .map((s) => (s.kind === 'text' ? s.value : s.kind === 'unknown' ? s.raw : recipient ? recipient[s.field] : FIELD_LABEL[s.field]))
+        .join(''),
+      size: i === leadIdx ? sizes.lead : body,
+    }));
+    const r = layoutText(handwritingFont(hw, standIn), paras, { x: 0, y: 0, w: item.w, h: item.h }, item.align);
+    const lent = new Set(r.standIn);
+    return { own: pathOf(r.lines.filter((l) => !lent.has(l))), lent: pathOf(r.standIn), height: r.height };
+  }, [hw, standIn, item.text, item.size, item.align, item.w, item.h, format, recipient]);
+  const h = Math.max(item.h, res.height);
+  const color = INKS[look.ink].color;
+  return (
+    <div className="pt pt-own">
+      <svg viewBox={`0 0 ${item.w} ${h}`} style={{ width: item.w * scale, height: h * scale }} aria-label={item.text}>
+        <path d={res.own} fill="none" stroke={color} strokeWidth={0.42} strokeLinecap="round" strokeLinejoin="round" />
+        {res.lent && <path className="pt-standin" d={res.lent} fill="none" stroke={color} strokeWidth={0.42} strokeLinecap="round" strokeLinejoin="round" />}
+      </svg>
+    </div>
+  );
+}
+
 function TextContent({ item, format, look, recipient, scale }: { item: TextItem; format: FormatKey; look: Look; recipient: Recipient | null; scale: number }) {
+  if (look.hand === 'own' && writtenCount(look.handwriting) > 0) return <OwnHandText item={item} format={format} look={look} recipient={recipient} scale={scale} />;
   const sizes = FORMATS[format].type;
   const factor = HANDS[look.hand].factor;
   const body = (item.size === 'mixed' ? sizes.medium : sizes[item.size]) * factor * scale;

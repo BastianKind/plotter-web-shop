@@ -1,7 +1,8 @@
-import { createContext, useContext, useReducer, type Dispatch, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useReducer, type Dispatch, type ReactNode } from 'react';
 import { defaultItems, firstTextId, newId } from '../data/defaults';
 import { SAMPLE_LIST_NAME, SAMPLE_RECIPIENTS } from '../data/sample';
-import type { Delivery, FormatKey, IconKey, Item, Look, Mode, PlacedOrder, Recipient, Step } from '../types';
+import type { Delivery, FormatKey, Handwriting, IconKey, Item, Look, Mode, PlacedOrder, Recipient, Step } from '../types';
+import { loadHandwriting, storeHandwriting } from '../lib/handwriting';
 import { FORMATS } from '../data/catalog';
 
 export interface ShopState {
@@ -47,6 +48,7 @@ export type Action =
   | { type: 'UNDO' }
   | { type: 'REDO' }
   | { type: 'SET_LOOK'; patch: Partial<Look> }
+  | { type: 'SET_HANDWRITING'; handwriting: Handwriting | undefined }
   | { type: 'SET_RECIPIENTS'; list: Recipient[]; name: string; isSample: boolean; notes?: string[] }
   | { type: 'LOAD_SAMPLE' }
   | { type: 'START_MANUAL_LIST' }
@@ -76,7 +78,7 @@ function initialState(): ShopState {
     past: [],
     future: [],
     pending: null,
-    look: { hand: 'jamie', ink: 'charcoal' },
+    look: { hand: 'jamie', ink: 'charcoal', handwriting: loadHandwriting() },
     recipients: [],
     listName: '',
     isSample: false,
@@ -191,6 +193,8 @@ function reducer(s: ShopState, a: Action): ShopState {
     }
     case 'SET_LOOK':
       return { ...s, look: { ...s.look, ...a.patch } };
+    case 'SET_HANDWRITING':
+      return { ...s, look: { ...s.look, handwriting: a.handwriting } };
     case 'SET_RECIPIENTS':
       return { ...s, recipients: a.list, listName: a.name, isSample: a.isSample, listNotes: a.notes ?? [], previewIdx: 0 };
     case 'LOAD_SAMPLE':
@@ -244,6 +248,7 @@ const ShopContext = createContext<{ state: ShopState; dispatch: Dispatch<Action>
 
 export function ShopProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
+  useEffect(() => storeHandwriting(state.look.handwriting), [state.look.handwriting]);
   return <ShopContext.Provider value={{ state, dispatch }}>{children}</ShopContext.Provider>;
 }
 

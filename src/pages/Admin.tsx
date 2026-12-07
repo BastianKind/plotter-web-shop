@@ -5,8 +5,9 @@ import { UiIcon } from '../components/UiIcon';
 import { FORMATS, HANDS, INKS } from '../data/catalog';
 import { deleteOrder, loadOrders, restoreDemoOrders, STATUS_LABEL, updateOrder, type OrderStatus, type StoredOrder } from '../lib/orders';
 import { BED, DEFAULT_SETTINGS, OUTLINE_INSET, download, estimateSeconds, outOfBed, HEIGHT_TEST, heightTestZ, penDepthFromRow, penHeights, stlPlacement, toGcode, toHeightTest, toStl, toSvg, type MachineSettings, type PaperPlacement, type Sheet } from '../lib/plot/export';
+import { writtenCount } from '../lib/handwriting';
 import { HAND_TO_STROKE, STROKE_FONTS, type StrokeFontKey } from '../lib/plot/font';
-import { buildPlot, plotStats, type Plot } from '../lib/plot/plot';
+import { buildPlot, defaultPenFont, plotStats, type PenFont, type Plot } from '../lib/plot/plot';
 import { chf } from '../lib/pricing';
 import type { Mode, Recipient } from '../types';
 
@@ -102,14 +103,15 @@ function HeightFromTest({ settings, onApply }: { settings: MachineSettings; onAp
 
 function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx: number }) {
   const [settings, setSettings] = useState<MachineSettings>(loadSettings);
-  const [font, setFont] = useState<StrokeFontKey>(HAND_TO_STROKE[order.look.hand]);
+  const [font, setFont] = useState<PenFont>(defaultPenFont(order.look));
+  const letters = writtenCount(order.look.handwriting);
   const [allSheets, setAllSheets] = useState(false);
   const [sheetCount, setSheetCount] = useState(1);
   const bulk = order.mode === 'bulk';
   const F = FORMATS[order.format];
 
   useEffect(() => {
-    setFont(HAND_TO_STROKE[order.look.hand]);
+    setFont(defaultPenFont(order.look));
     setAllSheets(false);
     setSheetCount(1);
   }, [order.number, order.look.hand]);
@@ -196,7 +198,8 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
       <div className="admin-form">
         <div className="field">
           <label htmlFor="ms-font">Pen font</label>
-          <select id="ms-font" className="input" value={font} onChange={(e) => setFont(e.target.value as StrokeFontKey)}>
+          <select id="ms-font" className="input" value={font} onChange={(e) => setFont(e.target.value as PenFont)}>
+            {letters > 0 && <option value="customer">Customer’s own handwriting ({letters} letters written)</option>}
             {(Object.keys(STROKE_FONTS) as StrokeFontKey[]).map((k) => (
               <option key={k} value={k}>
                 {STROKE_FONTS[k].label}
@@ -441,7 +444,8 @@ export default function Admin() {
                   <dd>
                     {MODE_LABEL[order.mode]} · {order.count} × {FORMATS[order.format].label}
                     <br />
-                    {HANDS[order.look.hand].short} · {INKS[order.look.ink].label} ink
+                    {HANDS[order.look.hand].short}
+                    {order.look.hand === 'own' && ` (${writtenCount(order.look.handwriting) || 'no'} letters written)`} · {INKS[order.look.ink].label} ink
                     <br />
                     {order.envelope ? 'With envelopes' : 'No envelopes'} · {order.direct ? 'sent to each recipient' : 'delivered to the customer'}
                     {order.express ? ' · express' : ''}

@@ -9,9 +9,10 @@ interface Props {
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  className?: string;
 }
 
-export function Modal({ open, onClose, title, children, footer, wide }: Props) {
+export function Modal({ open, onClose, title, children, footer, wide, className = '' }: Props) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -41,7 +42,7 @@ export function Modal({ open, onClose, title, children, footer, wide }: Props) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`modal${wide ? ' modal-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={dialogRef}>
+      <div className={`modal${wide ? ' modal-wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={dialogRef}>
         <div className="modal-head">
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
