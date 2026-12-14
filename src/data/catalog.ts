@@ -1,4 +1,4 @@
-import type { FormatKey, HandKey, IconKey, InkKey, SizeKey } from '../types';
+import type { FormatKey, HandKey, IconKey, PenKey, SizeKey } from '../types';
 
 export interface FormatInfo {
   label: string;
@@ -90,11 +90,17 @@ export const HANDS: Record<HandKey, HandInfo> = {
 
 export const HAND_ORDER: HandKey[] = ['jamie', 'noah', 'lea', 'own'];
 
-export const INKS: Record<InkKey, { label: string; color: string }> = {
-  charcoal: { label: 'Charcoal', color: '#2b2d33' },
-  blue: { label: 'Royal blue', color: '#1d3a9a' },
-  sepia: { label: 'Sepia', color: '#5b3a22' },
+/** The pens we write with. `width` is the line width in mm, used for the admin's plot previews. */
+export const PENS: Record<PenKey, { label: string; color: string; width: number }> = {
+  stabilo88: { label: 'Black STABILO point 88 fine 0.4', color: '#1f2024', width: 0.4 },
+  fcF: { label: 'Black Faber-Castell F 0.5', color: '#1f2024', width: 0.5 },
+  fcS: { label: 'Black Faber-Castell S 0.3', color: '#1f2024', width: 0.3 },
 };
+
+export const DEFAULT_PEN: PenKey = 'stabilo88';
+
+/** The pen of an order or design. Older orders stored an ink colour (charcoal, blue, sepia) and get the default pen. */
+export const penOf = (key: string | undefined) => PENS[key as PenKey] ?? PENS[DEFAULT_PEN];
 
 export const SIZES: Record<SizeKey, string> = {
   small: 'Small',

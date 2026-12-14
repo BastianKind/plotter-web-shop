@@ -11,7 +11,7 @@ import { HandwritingStudio } from '../components/HandwritingStudio';
 import { IconBrowser } from '../components/IconBrowser';
 import { Tooltip } from '../components/Tooltip';
 import { UiIcon, type UiIconName } from '../components/UiIcon';
-import { FORMATS, HAND_ORDER, HANDS, ICONS, INKS, SIZES } from '../data/catalog';
+import { FORMATS, HAND_ORDER, HANDS, ICONS, PENS, SIZES } from '../data/catalog';
 import { clamp } from '../lib/geometry';
 import { designTexts, missingChars, neededChars, writtenCount } from '../lib/handwriting';
 import { INSERTABLE, unknownTokens } from '../lib/personalize';
@@ -19,7 +19,7 @@ import { bulkQuote, chf, copiesQuote, singleQuote } from '../lib/pricing';
 import { QtyInput } from '../components/QtyInput';
 import { MAX_COPIES } from '../state/shop';
 import { useShop } from '../state/shop';
-import type { Align, HandKey, InkKey, SizeKey } from '../types';
+import type { Align, HandKey, PenKey, SizeKey } from '../types';
 
 const ALIGNS: { value: Align; icon: UiIconName; label: string }[] = [
   { value: 'left', icon: 'alignLeft', label: 'Text left' },
@@ -181,7 +181,7 @@ export function Design() {
       </span>
     ),
   }));
-  const inkOptions = (Object.keys(INKS) as InkKey[]).map((k) => ({ value: k, label: INKS[k].label, swatch: INKS[k].color }));
+  const penOptions = (Object.keys(PENS) as PenKey[]).map((k) => ({ value: k, label: PENS[k].label, swatch: PENS[k].color }));
   const sizeOptions = (Object.keys(SIZES) as SizeKey[]).map((k) => ({ value: k, label: SIZES[k], hint: k === 'mixed' ? 'Bigger first line' : undefined }));
 
   return (
@@ -315,8 +315,8 @@ export function Design() {
                 )}
               </div>
               <div className="field">
-                <label htmlFor="ink">Ink</label>
-                <Select id="ink" value={state.look.ink} options={inkOptions} onChange={(v) => dispatch({ type: 'SET_LOOK', patch: { ink: v } })} />
+                <label htmlFor="pen">Pen</label>
+                <Select id="pen" value={state.look.ink} options={penOptions} onChange={(v) => dispatch({ type: 'SET_LOOK', patch: { ink: v } })} />
               </div>
             </div>
 

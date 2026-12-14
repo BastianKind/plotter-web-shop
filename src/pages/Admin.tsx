@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import logo from '../assets/logo.svg';
 import { PaperSurface } from '../components/Paper';
 import { UiIcon } from '../components/UiIcon';
-import { FORMATS, HANDS, INKS } from '../data/catalog';
+import { FORMATS, HANDS, penOf } from '../data/catalog';
 import { deleteOrder, hasServer, loadOrders, NeedsPassword, restoreDemoOrders, setAdminPassword, STATUS_LABEL, updateOrder, type OrderStatus, type StoredOrder } from '../lib/orders';
 import { BED, DEFAULT_SETTINGS, OUTLINE_INSET, download, estimateSeconds, outOfBed, HEIGHT_TEST, heightTestZ, penDepthFromRow, penHeights, stlPlacement, toGcode, toHeightTest, toStl, toSvg, type MachineSettings, type PaperPlacement, type Sheet } from '../lib/plot/export';
 import { writtenCount } from '../lib/handwriting';
@@ -43,11 +43,11 @@ const slug = (s: string) => s.normalize('NFKD').replace(/[^\w]+/g, '-').replace(
 const fullName = (r: Recipient) => `${r.first} ${r.last}`.trim();
 const minutes = (sec: number) => (sec < 90 ? `${Math.round(sec)} s` : `${Math.round(sec / 60)} min`);
 
-function PlotPreview({ plot, width, color }: { plot: Plot; width: number; color: string }) {
+function PlotPreview({ plot, width, color, line }: { plot: Plot; width: number; color: string; line: number }) {
   const d = useMemo(() => plot.strokes.map((l) => 'M' + l.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')).join(''), [plot]);
   return (
     <svg className="paper plot-preview" viewBox={`0 0 ${plot.w} ${plot.h}`} style={{ width, height: (width * plot.h) / plot.w }} role="img" aria-label="Pen strokes">
-      <path d={d} fill="none" stroke={color} strokeWidth={0.35} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke={color} strokeWidth={line} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -105,6 +105,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
   const [settings, setSettings] = useState<MachineSettings>(loadSettings);
   const [font, setFont] = useState<PenFont>(defaultPenFont(order.look));
   const letters = writtenCount(order.look.handwriting);
+  const pen = penOf(order.look.ink);
   const [allSheets, setAllSheets] = useState(false);
   const [sheetCount, setSheetCount] = useState(1);
   const bulk = order.mode === 'bulk';
@@ -156,7 +157,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         <h2 className="panel-title">
           <UiIcon name="pen" /> Plot on the Bambu Lab A1
         </h2>
-        <span className="chip">pen plotter v1 · Stabilo</span>
+        <span className="chip">pen plotter v1 · {pen.label}</span>
       </div>
 
       <div className="admin-previews">
@@ -166,7 +167,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         </figure>
         <figure>
           <figcaption>What the pen draws</figcaption>
-          <PlotPreview plot={plot} width={order.format === 'card' ? 300 : 240} color={INKS[order.look.ink].color} />
+          <PlotPreview plot={plot} width={order.format === 'card' ? 300 : 240} color={pen.color} line={pen.width} />
         </figure>
       </div>
 
@@ -283,7 +284,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         <button type="button" className="btn btn-secondary" onClick={() => download(`${base}.stl`, toStl(plot, settings), 'model/stl')} disabled={!plot.strokes.length}>
           <UiIcon name="download" /> STL
         </button>
-        <button type="button" className="btn btn-secondary" onClick={() => download(`${base}.svg`, toSvg(plot, INKS[order.look.ink].color), 'image/svg+xml')} disabled={!plot.strokes.length}>
+        <button type="button" className="btn btn-secondary" onClick={() => download(`${base}.svg`, toSvg(plot, pen.color, pen.width), 'image/svg+xml')} disabled={!plot.strokes.length}>
           <UiIcon name="download" /> SVG
         </button>
       </div>
@@ -513,7 +514,7 @@ export default function Admin() {
                     {MODE_LABEL[order.mode]} · {order.count} × {FORMATS[order.format].label}
                     <br />
                     {HANDS[order.look.hand].short}
-                    {order.look.hand === 'own' && ` (${writtenCount(order.look.handwriting) || 'no'} letters written)`} · {INKS[order.look.ink].label} ink
+                    {order.look.hand === 'own' && ` (${writtenCount(order.look.handwriting) || 'no'} letters written)`} · {penOf(order.look.ink).label}
                     <br />
                     {order.envelope ? 'With envelopes' : 'No envelopes'} · {order.direct ? 'sent to each recipient' : 'delivered to the customer'}
                     {order.express ? ' · express' : ''}

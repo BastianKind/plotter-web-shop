@@ -4,7 +4,7 @@ import { PaperSurface } from '../components/Paper';
 import { QtyInput } from '../components/QtyInput';
 import { Tooltip } from '../components/Tooltip';
 import { UiIcon } from '../components/UiIcon';
-import { FORMATS, HANDS, INKS, PRICES } from '../data/catalog';
+import { FORMATS, HANDS, penOf, PRICES } from '../data/catalog';
 import { arrivalRange, orderNumber } from '../lib/dates';
 import { designTexts, missingChars, neededChars } from '../lib/handwriting';
 import { NumberTaken, saveOrder } from '../lib/orders';
@@ -337,7 +337,7 @@ export function Checkout() {
                   {F.label} machine-written {F.noun}
                 </strong>
                 <p className="muted small">
-                  {F.sizeLabel} · Ivory 300 gsm · {INKS[state.look.ink].label} ink · {HANDS[state.look.hand].short} · Written with a real pen by machine
+                  {F.sizeLabel} · Ivory 300 gsm · {penOf(state.look.ink).label} · {HANDS[state.look.hand].short} · Written with a real pen by machine
                 </p>
               </div>
               <button type="button" className="btn-link" onClick={() => dispatch({ type: 'GO', step: 'design' })}>

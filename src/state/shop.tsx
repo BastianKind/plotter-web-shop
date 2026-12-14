@@ -78,7 +78,7 @@ function initialState(): ShopState {
     past: [],
     future: [],
     pending: null,
-    look: { hand: 'jamie', ink: 'charcoal', handwriting: loadHandwriting() },
+    look: { hand: 'jamie', ink: 'stabilo88', handwriting: loadHandwriting() },
     recipients: [],
     listName: '',
     isSample: false,
