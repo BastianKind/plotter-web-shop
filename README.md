@@ -15,6 +15,26 @@ npm run dev
 
 Then open http://localhost:5173.
 
+## Run it on a server (with real orders)
+
+On GitHub Pages and with `npm run dev`, orders stay in the browser they were placed in. For the pitch, the Docker image adds a small order server (`server/server.mjs`, no dependencies): the shop and the admin run on one machine, and orders from any phone or laptop show up in `#/admin` within a few seconds.
+
+Every push to `master` builds `ghcr.io/bastiankind/plotter-web-shop:latest` (amd64 and arm64) with the "Docker image" workflow; other branches get a tag with the branch name. On the server, next to [docker-compose.yml](docker-compose.yml):
+
+```bash
+echo "ADMIN_PASSWORD=choose-one" > .env
+docker compose pull
+docker compose up -d
+```
+
+The shop is then at `http://<server>:8080` and the orders at `http://<server>:8080/#/admin`, behind the password. Orders are kept in `orders.json` in the `orders` volume. To update, run `pull` and `up -d` again.
+
+- The first image push creates a **private** package. Either make it public (GitHub → Packages → plotter-web-shop → Package settings → Change visibility) or run `docker login ghcr.io` on the server with a token that can read packages.
+- It's plain HTTP. For phones outside your network, put it behind a tunnel or reverse proxy with HTTPS (e.g. Cloudflare Tunnel or Caddy) instead of opening the port.
+- It's made for a demo: one JSON file, one shared password, no accounts or backups. Use the example addresses, not real ones.
+
+To try it locally: `npm run build` with `BASE_PATH=/`, then `ADMIN_PASSWORD=test npm run server` and open http://localhost:8080.
+
 ## What you can click through
 
 - **One note:** choose the paper (A4, A5, business card), write and arrange the note, check out, see the confirmation.
@@ -26,7 +46,7 @@ Then open http://localhost:5173.
 
 ## Admin: orders and plotting
 
-Open **`#/admin`** (the "Admin" link in the footer). There is no backend yet, so every order placed in the shop is kept in this browser's `localStorage` (cookies only hold ~4 KB, too little for a design). Four demo orders (A4, A5, business cards and a bulk A5 order) are seeded the first time; "Restore demo orders" brings them back.
+Open **`#/admin`** (the "Admin" link in the footer). With the [order server](#run-it-on-a-server-with-real-orders), orders come from there. Without it, every order placed in the shop is kept in this browser's `localStorage` (cookies only hold ~4 KB, too little for a design). Four demo orders (A4, A5, business cards and a bulk A5 order) are seeded the first time; "Restore demo orders" brings them back.
 
 For each order you see the customer, the order details, a status (New / Plotting / Done) and two previews: what the customer saw, and what the pen will actually draw. Bulk orders let you step through the recipients.
 
@@ -160,6 +180,7 @@ src/
   lib/          pricing, dates, CSV/Excel import, placeholder handling, drag maths, stored orders
   lib/plot/     design → pen strokes (fonts, SVG paths), G-code / STL / SVG export
   data/         paper formats, handwriting styles, starter designs, example recipients
+server/         order server for the Docker image (serves dist/ and /api/orders)
 ```
 
 ## Scripts
@@ -167,3 +188,4 @@ src/
 - `npm run dev`: start the dev server
 - `npm run build`: type-check and build to `dist/`
 - `npm run typecheck`: type-check only
+- `npm run server`: serve `dist/` with the order server on port 8080 (`PORT`, `DATA_DIR`, `ADMIN_PASSWORD`)

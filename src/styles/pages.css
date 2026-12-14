@@ -1906,3 +1906,22 @@
   width: auto;
   max-width: 100%;
 }
+
+/* Admin password (only when the order server asks for one) */
+.admin-login {
+  display: grid;
+  place-items: center;
+  min-height: 80vh;
+}
+.admin-login form {
+  display: grid;
+  gap: 12px;
+  width: min(360px, 100%);
+}
+.admin-login .logo {
+  height: 32px;
+  justify-self: start;
+}
+.admin-login .btn-link {
+  justify-self: center;
+}

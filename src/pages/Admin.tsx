@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import logo from '../assets/logo.svg';
 import { PaperSurface } from '../components/Paper';
 import { UiIcon } from '../components/UiIcon';
 import { FORMATS, HANDS, INKS } from '../data/catalog';
-import { deleteOrder, loadOrders, restoreDemoOrders, STATUS_LABEL, updateOrder, type OrderStatus, type StoredOrder } from '../lib/orders';
+import { deleteOrder, hasServer, loadOrders, NeedsPassword, restoreDemoOrders, setAdminPassword, STATUS_LABEL, updateOrder, type OrderStatus, type StoredOrder } from '../lib/orders';
 import { BED, DEFAULT_SETTINGS, OUTLINE_INSET, download, estimateSeconds, outOfBed, HEIGHT_TEST, heightTestZ, penDepthFromRow, penHeights, stlPlacement, toGcode, toHeightTest, toStl, toSvg, type MachineSettings, type PaperPlacement, type Sheet } from '../lib/plot/export';
 import { writtenCount } from '../lib/handwriting';
 import { HAND_TO_STROKE, STROKE_FONTS, type StrokeFontKey } from '../lib/plot/font';
@@ -323,31 +323,94 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
 }
 
 export default function Admin() {
-  const [orders, setOrders] = useState<StoredOrder[]>(loadOrders);
-  const [selected, setSelected] = useState<string | null>(() => orders[0]?.number ?? null);
+  const [orders, setOrders] = useState<StoredOrder[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
   const [recipientIdx, setRecipientIdx] = useState(0);
+  const [onServer, setOnServer] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [triedPassword, setTriedPassword] = useState(false);
+  const [password, setPassword] = useState('');
+  const [problem, setProblem] = useState('');
+  const last = useRef('');
   const order = orders.find((o) => o.number === selected) ?? null;
 
   useEffect(() => setRecipientIdx(0), [selected]);
 
-  // Orders placed in another tab show up when this one regains focus.
+  /** Runs a load or change and shows the resulting list. */
+  const run = useCallback(async (job: () => Promise<StoredOrder[]>) => {
+    try {
+      const list = await job();
+      setLocked(false);
+      setProblem('');
+      // Polling returns the same list most of the time; keep the old one so the pen preview isn't rebuilt.
+      const text = JSON.stringify(list);
+      if (text === last.current) return;
+      last.current = text;
+      setOrders(list);
+      setSelected((s) => (s && list.some((o) => o.number === s) ? s : (list[0]?.number ?? null)));
+    } catch (e) {
+      if (e instanceof NeedsPassword) setLocked(true);
+      else setProblem('The order server isn’t answering. Orders shown may be out of date.');
+    }
+  }, []);
+
   useEffect(() => {
-    const refresh = () => setOrders(loadOrders());
+    hasServer().then(setOnServer);
+    run(loadOrders);
+  }, [run]);
+
+  // New orders show up when this tab regains focus; with the server also every few seconds,
+  // so orders placed on other devices appear during a demo.
+  useEffect(() => {
+    if (locked) return;
+    const refresh = () => run(loadOrders);
     window.addEventListener('focus', refresh);
     window.addEventListener('storage', refresh);
+    const timer = onServer ? window.setInterval(refresh, 5000) : undefined;
     return () => {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('storage', refresh);
+      window.clearInterval(timer);
     };
-  }, []);
+  }, [run, onServer, locked]);
 
-  const setStatus = (status: OrderStatus) => order && setOrders(updateOrder(order.number, { status }));
+  const setStatus = (status: OrderStatus) => order && run(() => updateOrder(order.number, { status }));
   const remove = () => {
     if (!order || !window.confirm(`Delete order ${order.number}? This can’t be undone.`)) return;
-    const next = deleteOrder(order.number);
-    setOrders(next);
-    setSelected(next[0]?.number ?? null);
+    run(() => deleteOrder(order.number));
   };
+  const unlock = (e: FormEvent) => {
+    e.preventDefault();
+    setAdminPassword(password);
+    setTriedPassword(true);
+    run(loadOrders);
+  };
+
+  if (locked) {
+    return (
+      <div className="page admin">
+        <div className="container admin-login">
+          <form className="panel" onSubmit={unlock}>
+            <img src={logo} alt="plotter" className="logo" />
+            <h1 className="panel-title">Admin · Orders</h1>
+            <label htmlFor="admin-password">Password</label>
+            <input id="admin-password" type="password" className="input" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
+            {triedPassword && (
+              <p className="field-error" role="alert">
+                That password is wrong.
+              </p>
+            )}
+            <button type="submit" className="btn btn-primary btn-block">
+              Show orders
+            </button>
+            <a href="#/" className="btn-link">
+              Back to the shop
+            </a>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page admin">
@@ -358,7 +421,7 @@ export default function Admin() {
           </a>
           <span className="admin-title">Admin · Orders</span>
           <div className="header-right">
-            <span className="proto-pill">Orders are stored in this browser only</span>
+            <span className="proto-pill">{onServer ? 'Orders are stored on the server' : 'Orders are stored in this browser only'}</span>
             <a href="#/" className="btn btn-ghost">
               <UiIcon name="arrowLeft" /> Back to the shop
             </a>
@@ -370,10 +433,15 @@ export default function Admin() {
         <aside className="admin-list" aria-label="Orders">
           <div className="admin-list-head">
             <h1 className="panel-title">Orders ({orders.length})</h1>
-            <button type="button" className="btn btn-ghost" onClick={() => setOrders(restoreDemoOrders())}>
+            <button type="button" className="btn btn-ghost" onClick={() => run(restoreDemoOrders)}>
               Restore demo orders
             </button>
           </div>
+          {problem && (
+            <p className="field-error" role="alert">
+              {problem}
+            </p>
+          )}
           {orders.length === 0 && <p className="empty-note">No orders yet. Place one in the shop and it shows up here.</p>}
           <ul>
             {orders.map((o) => (

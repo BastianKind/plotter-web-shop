@@ -1,0 +1,19 @@
+# Runs the shop with the order server. On the server:
+#   1. Put this file next to a .env file containing ADMIN_PASSWORD=<something only you know>
+#   2. docker compose pull && docker compose up -d
+#   3. Open http://<server>:8080 (shop) and http://<server>:8080/#/admin (orders)
+services:
+  plotter:
+    image: ghcr.io/bastiankind/plotter-web-shop:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env next to this file}
+    volumes:
+      # A named volume, not ./data: Docker creates it owned by the container's user,
+      # so the server can write to it. Orders survive updates and restarts.
+      - orders:/data
+
+volumes:
+  orders:
