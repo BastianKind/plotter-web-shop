@@ -4,6 +4,7 @@
 #   3. Open http://<server>:8080 (shop) and http://<server>:8080/#/admin (orders)
 services:
   plotter:
+    # :latest is built from master, :dev from the newest push to any other branch.
     image: ghcr.io/bastiankind/plotter-web-shop:latest
     restart: unless-stopped
     ports:

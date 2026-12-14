@@ -19,7 +19,7 @@ Then open http://localhost:5173.
 
 On GitHub Pages and with `npm run dev`, orders stay in the browser they were placed in. For the pitch, the Docker image adds a small order server (`server/server.mjs`, no dependencies): the shop and the admin run on one machine, and orders from any phone or laptop show up in `#/admin` within a few seconds.
 
-Every push to `master` builds `ghcr.io/bastiankind/plotter-web-shop:latest` (amd64 and arm64) with the "Docker image" workflow; other branches get a tag with the branch name. On the server, next to [docker-compose.yml](docker-compose.yml):
+Every push to `master` or a `feature/…` branch builds `ghcr.io/bastiankind/plotter-web-shop` (amd64 and arm64) with the "Docker image" workflow. Builds from `master` are tagged `:latest`, builds from any other branch `:dev` (the newest branch push wins). To run a branch build, change the image in the compose file to `:dev`. On the server, next to [docker-compose.yml](docker-compose.yml):
 
 ```bash
 echo "ADMIN_PASSWORD=choose-one" > .env

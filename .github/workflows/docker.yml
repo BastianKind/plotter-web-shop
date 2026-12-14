@@ -1,7 +1,7 @@
 name: Docker image
 
 # Builds the shop + order server image and pushes it to ghcr.io/bastiankind/plotter-web-shop.
-# master → :latest, other branches → :<branch-name>, every build also → :sha-<commit>.
+# master → :latest, any other branch → :dev; every build also → :sha-<commit>.
 on:
   push:
     branches: [master, 'feature/**']
@@ -37,7 +37,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=branch,enable=${{ github.ref != 'refs/heads/master' }}
+            type=raw,value=dev,enable=${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
             type=sha
 
       - uses: docker/build-push-action@v6
