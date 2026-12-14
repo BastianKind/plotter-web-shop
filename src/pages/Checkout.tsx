@@ -6,6 +6,7 @@ import { Tooltip } from '../components/Tooltip';
 import { UiIcon } from '../components/UiIcon';
 import { FORMATS, HANDS, INKS, PRICES } from '../data/catalog';
 import { arrivalRange, orderNumber } from '../lib/dates';
+import { designTexts, missingChars, neededChars } from '../lib/handwriting';
 import { saveOrder } from '../lib/orders';
 import { COPIES_LETTER_MAX, bulkQuote, chf, copiesQuote, singleQuote } from '../lib/pricing';
 import { MAX_COPIES, useShop } from '../state/shop';
@@ -68,6 +69,7 @@ export function Checkout() {
   const single = singleQuote(state.format, state.look.hand, qty, envelope, shipping);
   const cq = copiesQuote(state.format, state.look.hand, state.copies, envelope, shipping);
   const bq = bulkQuote(state.format, state.look.hand, state.recipients.length, state.delivery, state.bulkEnvelopes);
+  const ownMissing = state.look.hand === 'own' ? missingChars(state.look.handwriting, neededChars(designTexts(state.items, bulk ? state.recipients : []))) : [];
   const total = bulk ? bq.total : copies ? cq.total : single.total;
   const count = bulk ? state.recipients.length : copies ? state.copies : qty;
   const parcel = copies && cq.parcel;
@@ -322,6 +324,15 @@ export function Checkout() {
                 Edit design
               </button>
             </div>
+            {ownMissing.length > 0 && (
+              <p className="notice">
+                <UiIcon name="alert" size={16} />
+                <span>
+                  {ownMissing.length === 1 ? 'One letter' : `${ownMissing.length} letters`} of your note {ownMissing.length === 1 ? 'isn’t' : 'aren’t'} in your handwriting yet ({ownMissing.slice(0, 10).join(' ')}
+                  {ownMissing.length > 10 ? ' …' : ''}). We write {ownMissing.length === 1 ? 'it' : 'them'} in our stand-in style unless you add {ownMissing.length === 1 ? 'it' : 'them'} under “Edit design”.
+                </span>
+              </p>
+            )}
 
             {!bulk && (
               <>

@@ -55,7 +55,7 @@ export function ThankYou() {
               : copies
                 ? `${order.count} ${FORMATS[state.format].plural} are in the writing queue.`
                 : `Your ${order.count > 1 ? 'notes are' : 'note is'} in the writing queue and will be out for delivery soon.`}
-            {state.look.hand === 'own' && ' We start as soon as your handwriting template is back.'}
+            {state.look.hand === 'own' && ' Your own letters are saved with the order.'}
           </p>
         </div>
 

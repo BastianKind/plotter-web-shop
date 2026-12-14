@@ -7,11 +7,13 @@ import { PaperEditor } from '../components/PaperEditor';
 import { PaperIcon } from '../components/PaperIcon';
 import { Select } from '../components/Select';
 import { useToast } from '../components/Toast';
+import { HandwritingStudio } from '../components/HandwritingStudio';
 import { IconBrowser } from '../components/IconBrowser';
 import { Tooltip } from '../components/Tooltip';
 import { UiIcon, type UiIconName } from '../components/UiIcon';
 import { FORMATS, HAND_ORDER, HANDS, ICONS, INKS, SIZES } from '../data/catalog';
 import { clamp } from '../lib/geometry';
+import { designTexts, missingChars, neededChars, writtenCount } from '../lib/handwriting';
 import { INSERTABLE, unknownTokens } from '../lib/personalize';
 import { bulkQuote, chf, copiesQuote, singleQuote } from '../lib/pricing';
 import { QtyInput } from '../components/QtyInput';
@@ -55,6 +57,7 @@ export function Design() {
   const [zoom, setZoom] = useState(1);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [stage, setStage] = useState({ w: 640, h: 560 });
   const stageRef = useRef<HTMLDivElement>(null);
@@ -156,6 +159,9 @@ export function Design() {
   };
 
   const unknown = textItem ? unknownTokens(textItem.text) : [];
+  const ownLetters = writtenCount(state.look.handwriting);
+  const ownNeeded = neededChars(designTexts(state.items, bulk ? state.recipients : []));
+  const ownMissing = missingChars(state.look.handwriting, ownNeeded);
   const icons = ICONS.filter((i) => tab === 'all' || i.group === tab);
   const single = singleQuote(state.format, state.look.hand, 1, false, 'standard');
   const bulkQ = bulkQuote(state.format, state.look.hand, state.recipients.length, state.delivery, state.bulkEnvelopes);
@@ -265,10 +271,36 @@ export function Design() {
                 id="hand"
                 value={state.look.hand}
                 options={handOptions}
-                onChange={(v) => dispatch({ type: 'SET_LOOK', patch: { hand: v } })}
+                onChange={(v) => {
+                  dispatch({ type: 'SET_LOOK', patch: { hand: v } });
+                  if (v === 'own' && !ownLetters) setStudioOpen(true);
+                }}
                 valueStyle={{ fontFamily: HANDS[state.look.hand].family, fontSize: 19 * HANDS[state.look.hand].factor }}
               />
-              {state.look.hand === 'own' && <p className="hint">After you order, we send you a short template to fill in once. Until then, the preview uses a sample style.</p>}
+              {state.look.hand === 'own' && (
+                <div className="hw-card">
+                  {!ownLetters ? (
+                    <span>
+                      <strong>Not written yet.</strong> Write each letter once on our writing pad, it takes about 3 minutes. Until then, the paper shows a sample style.
+                    </span>
+                  ) : ownMissing.length ? (
+                    <span>
+                      <strong>
+                        {ownNeeded.length - ownMissing.length} of {ownNeeded.length} letters
+                      </strong>{' '}
+                      your note needs are written. Still missing: {ownMissing.slice(0, 12).join(' ')}
+                      {ownMissing.length > 12 ? ' …' : ''}
+                    </span>
+                  ) : (
+                    <span>
+                      <strong>All letters your note needs are written.</strong> The paper shows exactly the strokes the pen will draw.
+                    </span>
+                  )}
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStudioOpen(true)}>
+                    <UiIcon name="pen" size={16} /> {ownLetters ? 'Edit your letters' : 'Write your letters'}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="two">
@@ -530,6 +562,8 @@ export function Design() {
         </div>
         {bulk && <Pager />}
       </Modal>
+
+      <HandwritingStudio open={studioOpen} onClose={() => setStudioOpen(false)} />
 
       <IconBrowser
         open={browserOpen}

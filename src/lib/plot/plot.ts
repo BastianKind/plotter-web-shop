@@ -5,7 +5,8 @@ import { PaperIcon } from '../../components/PaperIcon';
 import { FORMATS, HANDS } from '../../data/catalog';
 import type { FormatKey, Item, Look, Recipient } from '../../types';
 import { tokenize } from '../personalize';
-import { HAND_TO_STROKE, layoutText, type StrokeFontKey } from './font';
+import { handwritingFont, writtenCount } from '../handwriting';
+import { HAND_TO_STROKE, layoutText, loadFont, type StrokeFont, type StrokeFontKey } from './font';
 import { svgToPolylines, type Polyline, type Pt } from './svgpath';
 
 export interface PlotJob {
@@ -13,8 +14,15 @@ export interface PlotJob {
   look: Look;
   items: Item[];
   recipient: Recipient | null;
-  /** Override the stroke font picked from the handwriting style. */
-  font?: StrokeFontKey;
+  /** Override the stroke font picked from the handwriting style; 'customer' is the customer's own letters. */
+  font?: PenFont;
+}
+
+export type PenFont = StrokeFontKey | 'customer';
+
+/** The pen font an order uses by default: the customer's letters if they wrote them, else the stand-in. */
+export function defaultPenFont(look: Look): PenFont {
+  return look.hand === 'own' && writtenCount(look.handwriting) > 0 ? 'customer' : HAND_TO_STROKE[look.hand];
 }
 
 /** The plotter holds the paper with magnets at the edges, so the pen keeps this far away (mm). */
@@ -133,10 +141,13 @@ export function orderStrokes(lines: Polyline[], start: Pt = [0, 0]): Polyline[] 
 
 export function buildPlot(job: PlotJob): Plot {
   const F = FORMATS[job.format];
-  const fontKey = job.font ?? HAND_TO_STROKE[job.look.hand];
+  const key = job.font ?? defaultPenFont(job.look);
+  const hw = job.look.handwriting;
+  const font: StrokeFontKey | StrokeFont = key === 'customer' ? (hw ? handwritingFont(hw, loadFont(HAND_TO_STROKE.own)) : HAND_TO_STROKE.own) : key;
   const factor = HANDS[job.look.hand].factor;
   const warnings: string[] = [];
   const missing = new Set<string>();
+  const borrowed = new Set<string>();
   let strokes: Polyline[] = [];
 
   for (const it of job.items) {
@@ -146,8 +157,9 @@ export function buildPlot(job: PlotJob): Plot {
       const raw = it.text.split('\n');
       const leadIdx = it.size === 'mixed' ? raw.findIndex((l) => l.trim() !== '') : -1;
       const paras = raw.map((line, i) => ({ text: fillTokens(line, job.recipient), size: i === leadIdx ? sizes.lead * factor : body }));
-      const res = layoutText(fontKey, paras, it, it.align);
+      const res = layoutText(font, paras, it, it.align);
       res.missing.forEach((c) => missing.add(c));
+      res.borrowed.forEach((c) => borrowed.add(c));
       if (res.clipped) warnings.push(`Some text doesn’t fit its box and is left out: “${it.text.split('\n')[0].slice(0, 30)}…”`);
       strokes.push(...res.lines);
     } else if (it.kind === 'icon') {
@@ -159,7 +171,8 @@ export function buildPlot(job: PlotJob): Plot {
     }
   }
   if (missing.size) warnings.push(`No pen strokes for these characters, they are left out: ${[...missing].join(' ')}`);
-  if (job.look.hand === 'own') warnings.push('“Your own handwriting” isn’t digitised yet; the pen uses the Jamie stand-in font.');
+  if (job.look.hand === 'own' && !writtenCount(hw)) warnings.push('The customer hasn’t written their letters yet; the pen uses the stand-in font.');
+  if (borrowed.size) warnings.push(`The customer hasn’t written these letters, so the stand-in font fills in: ${[...borrowed].join(' ')}`);
 
   const clipped = clip(strokes, F.w, F.h);
   strokes = clipped.lines;
