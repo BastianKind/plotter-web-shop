@@ -74,8 +74,9 @@ export const DEFAULT_SETTINGS: MachineSettings = {
     a5: { x: JIG.fence, y: JIG.fence, thickness: 0.1 },
     card: { x: JIG.fence, y: JIG.fence, thickness: 0.35 },
   },
-  penOffsetX: 0,
-  penOffsetY: 0,
+  // Measured with the alignment frame on the pen plotter v1 holder.
+  penOffsetX: 12,
+  penOffsetY: 20,
   // Calibrated with the pen-height test (pen fitted with the v1 spacer, Stabilo, plate leveled).
   penDepth: 2.3,
   press: 0.3,

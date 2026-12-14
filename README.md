@@ -124,7 +124,7 @@ On our A1 with the STABILO point 88 and the v1 spacer, lines 11 and below were c
 
 1. Under "Printer & pen settings", tick **Also draw an alignment frame**.
 2. Plot any A5 order on an A5 sheet. The frame should be 10 mm from every paper edge.
-3. Measure the gaps. If the left gap is 12 mm, add −2 to pen offset X. If the front gap (the edge nearest you) is 8 mm, add +2 to pen offset Y. A4 and business cards use the same plate edges, so one correction covers all three.
+3. Measure the gaps. If the left gap is 12 mm, add −2 to pen offset X. If the front gap (the edge nearest you) is 8 mm, add +2 to pen offset Y. A4 and business cards use the same plate edges, so one correction covers all three. The defaults (X 12, Y 20) were measured on our A1 with the pen plotter v1 holder.
 4. Untick the frame again.
 
 Settings you change are saved in that browser only. To make them the default for every browser, change `DEFAULT_SETTINGS` in [`src/lib/plot/export.ts`](src/lib/plot/export.ts).
