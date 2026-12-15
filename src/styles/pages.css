@@ -804,6 +804,8 @@
 .design-left,
 .design-right {
   display: grid;
+  /* One column that never grows past the panel: wide content used to push into the right padding. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -1015,6 +1017,12 @@
   box-shadow: var(--shadow-sm);
 }
 
+/* The icon tabs sit in the narrow side panel: keep "All icons" on one line. */
+.design-right .tab {
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+
 .icon-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1160,6 +1168,14 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
+}
+
+/* Slimmer Duplicate and Remove buttons, so both fit side by side in the 250px side panel. */
+.sel-actions .btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-inline: 6px;
+  gap: 6px;
 }
 
 .preview-desk {

@@ -612,6 +612,8 @@ select.input {
 /* ---------- Custom select ---------- */
 .select {
   position: relative;
+  /* Let long labels (pen names) shrink to their column and end in "…" instead of widening it. */
+  min-width: 0;
 }
 
 .select-btn {

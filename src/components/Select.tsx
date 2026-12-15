@@ -75,6 +75,7 @@ export function Select<T extends string>({ id, value, options, onChange, valueSt
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${id}-list`}
+        title={current.label}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={onKeyDown}
       >
