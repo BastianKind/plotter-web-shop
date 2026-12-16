@@ -6,9 +6,9 @@
 //  - The nozzle probes the bed while homing; a pen sticking out below it would hit first. So the pen
 //    starts parked (held 12 mm up by the park pin), the G-code homes, then pauses so the pin can be
 //    pulled, then draws.
-//  - The pen's height in a rigid holder is never exact: toHeightTest steps it down 0.1 mm per row to find it.
-//  - The STL export suits spring-loaded holders sliced with a profile (e.g. TeQiller's A1 Plotter
-//    Module); with a rigid holder the slicer's 0.2 mm first layer would drive the pen into the bed.
+//  - If lines look off, toHeightTest steps the pen down 0.1 mm per row to find the best height.
+//  - The STL export suits holders made to be sliced with their own profile (e.g. TeQiller's A1
+//    Plotter Module). Not holder v4: a slicer homes without the pause needed to drop the pen.
 import { FORMATS } from '../../data/catalog';
 import type { FormatKey } from '../../types';
 import { plotStats, type Plot } from './plot';

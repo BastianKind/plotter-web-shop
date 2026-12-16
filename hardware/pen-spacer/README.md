@@ -1,5 +1,7 @@
 # Pen spacer
 
+> Only for the old rigid v1 holder. The current [pen holder v4](../pen-holder-v4/README.md) doesn't need it: its spring takes up height errors and the pen stays fitted.
+
 Sets how far the pen sticks out of the [pen plotter v1](https://makerworld.com/en/models/3023537-pen-plotter-v1) holder, the same way every time. The admin's default pen depth (2.3 mm) was measured with this spacer, so a pen fitted with it draws without changing any settings.
 
 ## Print

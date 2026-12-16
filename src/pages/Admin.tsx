@@ -312,7 +312,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         <div>
           <h3>STL (spring-loaded holders only)</h3>
           <ol>
-            <li>Not for the rigid pen plotter v1: a slicer draws at 0.2 mm and would push the pen {settings.penDepth} mm into the bed. Use the G-code.</li>
+            <li>Not for pen holder v4: a slicer’s start G-code homes without a pause, so the pen can’t be dropped after homing. Use the G-code.</li>
             <li>With a spring-loaded holder, slice it with that holder’s profile, e.g. TeQiller’s “A1 Plotter Writing Settings”.</li>
             <li>Import the STL and set its position to {placement ? `X ${placement.x} / Y ${placement.y}` : '—'} (bounding-box centre, pen offset included).</li>
             <li>Slice and print as the project describes.</li>
