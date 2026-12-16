@@ -75,8 +75,8 @@ export const DEFAULT_SETTINGS: MachineSettings = {
     a5: { x: JIG.fence, y: JIG.fence, thickness: 0.1 },
     card: { x: JIG.fence, y: JIG.fence, thickness: 0.35 },
   },
-  // Measured with the alignment frame on pen holder v4 (left gap 35 mm, top gap 15 mm on v1 values 12 / 20).
-  penOffsetX: -13,
+  // Measured with the alignment frame on pen holder v4.
+  penOffsetX: -3,
   penOffsetY: 25,
   // Holder v4: pen fitted with the nozzle at Z4 and the tip resting on the bare plate.
   penDepth: 4,
