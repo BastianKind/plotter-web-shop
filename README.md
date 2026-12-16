@@ -120,7 +120,7 @@ With holder v4 the spring takes up small height errors, so this test is only nee
 
 1. Under "Printer & pen settings", tick **Also draw an alignment frame**.
 2. Plot any A5 order on an A5 sheet. The frame should be 10 mm from every paper edge.
-3. Measure the gaps. If the left gap is 12 mm, add −2 to pen offset X. If the front gap (the edge nearest you) is 8 mm, add +2 to pen offset Y. A4 and business cards use the same plate edges, so one correction covers all three. The defaults (X 12, Y 20) were measured with the old v1 holder: measure them once for v4.
+3. Measure the gaps. If the left gap is 12 mm, add −2 to pen offset X. If the front gap (the edge nearest you) is 8 mm, add +2 to pen offset Y. A4 and business cards use the same plate edges, so one correction covers all three. The defaults (X −13, Y 25) were measured on our A1 with pen holder v4.
 4. Untick the frame again.
 
 Settings you change are saved in that browser only. To make them the default for every browser, change `DEFAULT_SETTINGS` in [`src/lib/plot/export.ts`](src/lib/plot/export.ts).
