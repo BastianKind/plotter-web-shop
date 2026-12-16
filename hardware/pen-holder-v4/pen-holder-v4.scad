@@ -31,24 +31,25 @@ x0     = 150;     // tower start on the v1 plate (plate spans x 140.8 - 214.8)
 pin_d  = 2.1;
 
 /* [Spring] */
-legs   = 14;      // more legs = softer and longer
+legs   = 10;      // more legs = softer and longer
 leg_t  = 0.8;     // 2 perimeters with a 0.4 nozzle
 gap    = 2.2;
 spring_c = 6;     // spring thickness; thinner = softer
 preload  = 1.5;
 
 /* [Carriage and clamp] */
-carr_a = 16;
+carr_a = 28;      // long carriage: must be clearly longer than the pen's offset from it, or it jams
 park   = 12;      // how far the park pin holds the pen up
 park_d = 3.0;     // park pin hole, square (pin is 2.6 mm square: 0.2 mm play per side)
 park_p = 2.6;     // park pin bar size
 pin_gap = 8;      // distance between the two spring pins
-clr    = 0.25;    // sliding clearance per side
+clr    = 0.2;     // sliding clearance per side
 clamp_a = 30;     // clamp length along the pen
-clamp_b = 22;     // 4 mm posts beside the V opening
+clamp_b = 18;     // 2 mm posts beside the V opening (narrow keeps the pen close to the guide)
 bridge_a = 9;     // bridge length along the pen
-bridge_t = 5;
-plate_gap = 1;    // clearance between clamp and backplate     // bridge thickness (screw thread length)
+clamp_h  = 9;     // V block height (V is 7 deep)
+bridge_t = 5;     // bridge thickness (screw thread length)
+plate_gap = 1;    // clearance between clamp and backplate
 v_half  = 7;      // V-groove half diagonal: opening 14 mm
 pen_max = 13;     // largest pen the bridges clear
 screw_d = 2.8;
@@ -116,7 +117,7 @@ module sled() {
     cm  = max(mid_b, 0.3 + plate_gap + clamp_b/2);          // clamp centre line (b)
     fh  = max(flare_h, (cm + clamp_b/2) - (mid_b + arm_b/2)); // flare height: no overhang steeper than 45 deg
     a0  = rest_a0 - flare_h;
-    top = clamp_c0 + fh + 10;                              // top of the V block
+    top = clamp_c0 + fh + clamp_h;                              // top of the V block
     br0 = top - v_half + (pen_max/2) * (sqrt(2) + 1) + 0.5; // bridge underside clears the largest pen
     difference() {
         union() {
@@ -124,7 +125,7 @@ module sled() {
                 translate([rest_a0, mid_b - arm_b/2, clamp_c0]) cube([carr_a, arm_b, 0.01]);
                 translate([a0, cm - clamp_b/2, clamp_c0 + fh]) cube([clamp_a, clamp_b, 0.01]);
             }
-            translate([a0, cm - clamp_b/2, clamp_c0 + fh]) cube([clamp_a, clamp_b, 10]);
+            translate([a0, cm - clamp_b/2, clamp_c0 + fh]) cube([clamp_a, clamp_b, clamp_h]);
             // two bridges over the V, each standing on two posts
             for (a = [a0, a0 + clamp_a - bridge_a])
                 translate([a, cm - clamp_b/2, top - 0.01]) cube([bridge_a, clamp_b, br0 - top + bridge_t]);
