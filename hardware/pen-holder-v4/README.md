@@ -38,7 +38,7 @@ It cuts off the v1 pen rings and adds the tower. It also rebuilds the sled and p
 
 ## Fit the pen (once)
 
-[`fit-pen-z4.gcode`](fit-pen-z4.gcode) does steps 1 and 2 for you, offline: it homes, levels the plate like an A5 job, moves the nozzle to the middle at Z4 and waits 5 minutes without moving. Fit the pen during the wait (steps 3–4). Don't press Pause: the printer's pause lifts the head and parks it at the filament chute. After the wait the nozzle rises; then park the pen (step 5).
+[`fit-pen-z4.gcode`](fit-pen-z4.gcode) does steps 1 and 2 for you, offline: it homes, heats the nozzle to 140 °C and probes the plate like Bambu's own start G-code, moves the nozzle to the middle at Z4 and waits 90 seconds without moving. Fit the pen during the wait (steps 3–4), keeping your fingers off the still-warm nozzle. Don't press Pause: the printer's pause lifts the head and parks it at the filament chute. After the wait the nozzle rises; then park the pen (step 5).
 
 1. Home the printer with no pen fitted (or parked).
 2. On the printer's screen, raise Z to **4 mm**.
