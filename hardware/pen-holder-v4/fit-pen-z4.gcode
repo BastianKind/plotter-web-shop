@@ -57,11 +57,34 @@ M400
 
 ; ===== fit the pen: 90 seconds, nothing moves =====
 ; >>> WAITING 90 s: let the pen tip rest on the plate and tighten both screws.
-M400 S30
-M73 P75 R1
-M400 S30
+; 18 waits of 5 s: Bambu's own G-code never waits longer than 7 s in one M400 S,
+; and one M400 S30 turned out much shorter than 30 s on the A1.
+M400 S5
+M400 S5
+M73 P64 R2
+M400 S5
+M400 S5
+M73 P69 R2
+M400 S5
+M400 S5
+M73 P73 R1
+M400 S5
+M400 S5
+M73 P77 R1
+M400 S5
+M400 S5
+M73 P82 R1
+M400 S5
+M400 S5
+M73 P86 R1
+M400 S5
+M400 S5
 M73 P90 R1
-M400 S30
+M400 S5
+M400 S5
+M73 P95 R1
+M400 S5
+M400 S5
 M73 P99 R0
 
 ; ===== end =====
