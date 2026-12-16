@@ -157,7 +157,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         <h2 className="panel-title">
           <UiIcon name="pen" /> Plot on the Bambu Lab A1
         </h2>
-        <span className="chip">pen plotter v1 · {pen.label}</span>
+        <span className="chip">pen holder v4 · {pen.label}</span>
       </div>
 
       <div className="admin-previews">
@@ -243,7 +243,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         </div>
         <label className="check">
           <input type="checkbox" checked={settings.pauseToLowerPen} onChange={(e) => set('pauseToLowerPen')(e.target.checked)} />
-          <span>Pause after homing so I can fit the pen (start without it: the nozzle probes the bed while homing)</span>
+          <span>Pause after homing so I can drop the pen (start with it parked: the nozzle probes the bed while homing)</span>
         </label>
         <div className="admin-grid">
           <NumField label="Timed pauses (0 = wait for Resume)" unit="s" step={10} value={settings.pauseSeconds} onChange={(v) => set('pauseSeconds')(Math.max(0, v || 0))} />
@@ -301,10 +301,10 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
                 (Front-left corner at X {paper.x} / Y {paper.y}; jig in <code>hardware/paper-jig</code>.)
               </span>
             </li>
-            <li>Take the pen out of the holder, then start the file (copy it to the SD card, or Bambu Studio: File → Import → G-code, then Print).</li>
-            <li>When the printer pauses after homing, screw the pen in so its tip sits {settings.penDepth} mm below the nozzle{settings.pauseSeconds > 0 ? ` within ${Math.round(settings.pauseSeconds)} s; the printer carries on by itself` : ' and press Resume'}.</li>
+            <li>Park the pen (push it up, park pin in), then start the file (copy it to the SD card, or Bambu Studio: File → Import → G-code, then Print).</li>
+            <li>When the printer pauses after homing, pull the park pin so the pen drops (tip {settings.penDepth} mm below the nozzle){settings.pauseSeconds > 0 ? ` within ${Math.round(settings.pauseSeconds)} s; the printer carries on by itself` : ' and press Resume'}. When it’s done, push the pen up and put the pin back.</li>
             <li>
-              Pen height: fit the pen the same way every time (same spacer), then run the pen-height test on an A5 sheet. It draws {HEIGHT_TEST.rows} lines, stepping the pen {HEIGHT_TEST.step} mm lower per row, from {HEIGHT_TEST.top} mm above where the tip should touch to {((HEIGHT_TEST.rows - 1) * HEIGHT_TEST.step - HEIGHT_TEST.top).toFixed(1)} mm below it. Row n is n cm below the top edge. You can stop the print once the lines get clearly thicker, so the tip isn’t pushed further. Then pick the row that looks best (even from start to end, not squashed):
+              Pen height: fit the pen once with the nozzle at Z {settings.penDepth} and the tip resting on the plate, then (only if lines look off) run the pen-height test on an A5 sheet. It draws {HEIGHT_TEST.rows} lines, stepping the pen {HEIGHT_TEST.step} mm lower per row, from {HEIGHT_TEST.top} mm above where the tip should touch to {((HEIGHT_TEST.rows - 1) * HEIGHT_TEST.step - HEIGHT_TEST.top).toFixed(1)} mm below it. Row n is n cm below the top edge. You can stop the print once the lines get clearly thicker, so the tip isn’t pushed further. Then pick the row that looks best (even from start to end, not squashed):
               <HeightFromTest settings={settings} onApply={(penDepth) => setSettings((s) => ({ ...s, penDepth }))} />
             </li>
           </ol>

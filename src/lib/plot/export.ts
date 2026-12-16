@@ -1,10 +1,11 @@
-// File exports for a Bambu Lab A1 with a pen holder on the toolhead. Set up for the rigid
-// screw-in "pen plotter v1" holder (https://makerworld.com/en/models/3023537) with a Stabilo pen:
-//  - The pen tip sits a fixed distance below the nozzle (2.3 mm with the v1 pen spacer, from the
-//    pen-height test; a ruler said 2.6). There is no spring, so
-//    pen down = that depth + paper thickness − a small press, pen up = depth + paper + a lift.
-//  - The nozzle probes the bed while homing; a pen sticking out below it would hit first. So the
-//    G-code homes, then pauses so the pen can be fitted, then draws.
+// File exports for a Bambu Lab A1 with a pen holder on the toolhead. Set up for the spring-loaded
+// pen holder v4 (plotter-p3/pen-holder/v4: v1 backplate, zigzag spring, park pin):
+//  - The pen tip sits a fixed distance below the nozzle (4 mm: fitted with the nozzle at Z4 and the
+//    tip resting on the plate). The spring gives ~20 mm of travel, so
+//    pen down = that depth + paper thickness − press (spring compression), pen up = depth + paper + a lift.
+//  - The nozzle probes the bed while homing; a pen sticking out below it would hit first. So the pen
+//    starts parked (held 12 mm up by the park pin), the G-code homes, then pauses so the pin can be
+//    pulled, then draws.
 //  - The pen's height in a rigid holder is never exact: toHeightTest steps it down 0.1 mm per row to find it.
 //  - The STL export suits spring-loaded holders sliced with a profile (e.g. TeQiller's A1 Plotter
 //    Module); with a rigid holder the slicer's 0.2 mm first layer would drive the pen into the bed.
@@ -74,12 +75,13 @@ export const DEFAULT_SETTINGS: MachineSettings = {
     a5: { x: JIG.fence, y: JIG.fence, thickness: 0.1 },
     card: { x: JIG.fence, y: JIG.fence, thickness: 0.35 },
   },
-  // Measured with the alignment frame on the pen plotter v1 holder.
+  // Measured with the alignment frame on the pen plotter v1 holder; re-measure for v4.
   penOffsetX: 12,
   penOffsetY: 20,
-  // Calibrated with the pen-height test (pen fitted with the v1 spacer, Stabilo, plate leveled).
-  penDepth: 2.3,
-  press: 0.3,
+  // Holder v4: pen fitted with the nozzle at Z4 and the tip resting on the bare plate.
+  penDepth: 4,
+  // Spring compression while drawing: about 0.9 N on the tip (estimated ~0.45 N/mm).
+  press: 2,
   lift: 2,
   // Felt-tip pens like Stabilo get thin, broken lines when they move fast.
   drawSpeed: 30,
@@ -211,7 +213,7 @@ function buildGcode(format: FormatKey, jobs: Job[], s: MachineSettings, title: s
     `; Pen offset (nozzle - pen): X${fmt(s.penOffsetX)} Y${fmt(s.penOffsetY)}`,
     `; Speeds: draw ${s.drawSpeed} mm/s, travel ${s.travelSpeed} mm/s, Z ${s.zSpeed} mm/s`,
     `; Sheets: ${jobs.length} | estimated ${Math.ceil(total / 60)} min`,
-    `; No extrusion.${s.pauseSeconds > 0 ? ' No heating.' : ` Pauses warm the nozzle to ${PAUSE_TEMP} C (printer firmware).`}${s.pauseToLowerPen ? ' Start WITHOUT the pen fitted: the nozzle probes the bed while homing.' : ''}`,
+    `; No extrusion.${s.pauseSeconds > 0 ? ' No heating.' : ` Pauses warm the nozzle to ${PAUSE_TEMP} C (printer firmware).`}${s.pauseToLowerPen ? ' Start with the pen PARKED (park pin in): the nozzle probes the bed while homing.' : ''}`,
     '',
     '; ===== start =====',
     'M73 P0 R' + Math.ceil(total / 60),
@@ -247,7 +249,7 @@ function buildGcode(format: FormatKey, jobs: Job[], s: MachineSettings, title: s
   if (s.pauseToLowerPen) {
     push(
       `G1 X${fmt(BED.w / 2)} Y${fmt(BED.h - 20)} F${fTravel} ; bring the bed forward`,
-      ...pause(s, `fit the pen (tip ${fmt(s.penDepth)} mm below the nozzle) and check the paper`),
+      ...pause(s, `pull the park pin so the pen drops (tip ${fmt(s.penDepth)} mm below the nozzle) and check the paper`),
     );
   }
 
@@ -291,7 +293,7 @@ function buildGcode(format: FormatKey, jobs: Job[], s: MachineSettings, title: s
     `G1 X${fmt(BED.w / 2)} Y${fmt(BED.h - 10)} F${fTravel} ; present the paper`,
     'M400',
     'M73 P100 R0',
-    '; done - take the pen out (or cap it) before the next job homes',
+    '; done - push the pen up and put the park pin back in before the next job homes',
     '',
   );
   return g.join('\n');
