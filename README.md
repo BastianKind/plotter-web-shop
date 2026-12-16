@@ -52,7 +52,7 @@ For each order you see the customer, the order details, a status (New / Plotting
 
 The export is set up for a **Bambu Lab A1 with the spring-loaded [pen holder v4](hardware/pen-holder-v4/README.md) and a Stabilo pen**, whose tip sits 4 mm below the nozzle:
 
-- **G-code**: goes straight to the printer (SD card or Bambu Studio). No extrusion; the printer's own pause warms the nozzle to 90 °C unless you set timed pauses. Start it with the pen *parked* (held up by the park pin): it homes and probes the plate under the paper for a height mesh (the nozzle touches the plate, and a pen below it would hit first), pauses so you can pull the pin, then draws. Heights follow from the pen depth: tip touches the paper at Z = 4 + paper thickness, drawing compresses the spring 2 mm past that, travel lifts 2 mm. Bulk orders can go in one file that pauses for a fresh sheet between cards.
+- **G-code**: goes straight to the printer (SD card or Bambu Studio). No extrusion; the printer's own pause warms the nozzle to 90 °C unless you set timed pauses. Start it with the pen *parked* (held up by the park pin): it homes and probes the plate under the paper for a height mesh (the nozzle touches the plate, and a pen below it would hit first), pauses so you can pull the pin, then draws. Heights follow from the pen depth: tip touches the paper at Z = 4 + paper thickness, drawing compresses the spring 1.5 mm past that, travel lifts 2 mm. Bulk orders can go in one file that pauses for a fresh sheet between cards.
 - **Pen-height test**: on an A5 sheet, 19 lines that step the pen down 0.1 mm per row, from 0.8 mm above the expected touch height to 1 mm below it. Pick the best row in the admin and it sets the pen depth so the pen draws at that height. With the spring holder this is rarely needed.
 - **STL**: only for holders made to be sliced with their own profile (e.g. TeQiller's A1 Plotter Module). Not for holder v4: a slicer's start G-code homes without a pause, so the pen can't be dropped.
 - **SVG**: the same strokes, for checking or other plotters.
@@ -89,7 +89,7 @@ Push an edge bar against the plate edge to check the fit: the bar should lie fla
 
 ### 2. Open the admin
 
-Open the shop's admin at **[bastiankind.github.io/plotter-web-shop/#/admin](https://bastiankind.github.io/plotter-web-shop/#/admin)** (or `#/admin` on `npm run dev`). Orders and printer settings are saved in that browser only. A new browser starts from the defaults: pen tip 4 mm below the nozzle, press 2 mm, plate leveling on, paper positions matching the jig. A browser that used the v1 holder keeps its old values: click "Reset to defaults" under "Printer & pen settings".
+Open the shop's admin at **[bastiankind.github.io/plotter-web-shop/#/admin](https://bastiankind.github.io/plotter-web-shop/#/admin)** (or `#/admin` on `npm run dev`). Orders and printer settings are saved in that browser only. A new browser starts from the defaults: pen tip 4 mm below the nozzle, press 1.5 mm, plate leveling on, paper positions matching the jig. A browser that used the v1 holder keeps its old values: click "Reset to defaults" under "Printer & pen settings".
 
 ### 3. Run a job
 
@@ -158,8 +158,8 @@ The admin expects 0.35 mm card stock. If your cards are thicker or thinner, meas
 
 | What you see | What to do |
 | --- | --- |
-| Lines faint, broken, or missing | Raise "Press" by 1 mm. Check the park pin is out and the sled slides freely. |
-| Pen tip bends, lines squashed | Lower "Press" by 1 mm. |
+| Lines faint, broken, or missing | Raise "Press" by 0.5 mm. Check the park pin is out and the sled slides freely. |
+| Pen tip bends, lines squashed | Lower "Press" by 0.5 mm. |
 | Nothing drawn at all | Park pin still in, or the pen slipped in the clamp: refit it (nozzle at Z 4, tip on the plate). |
 | Lines thin on one side of the sheet | Make sure "Level the plate under the paper" is ticked. |
 | Drawing shifted on the paper | Run the alignment frame (step 4) and correct the pen offset. |

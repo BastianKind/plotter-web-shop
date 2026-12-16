@@ -4,7 +4,7 @@
 //    tip resting on the plate). The spring gives ~20 mm of travel, so
 //    pen down = that depth + paper thickness − press (spring compression), pen up = depth + paper + a lift.
 //  - The nozzle probes the bed while homing; a pen sticking out below it would hit first. So the pen
-//    starts parked (held 12 mm up by the park pin), the G-code homes, then pauses so the pin can be
+//    starts parked (held 8 mm up by the park pin), the G-code homes, then pauses so the pin can be
 //    pulled, then draws.
 //  - If lines look off, toHeightTest steps the pen down 0.1 mm per row to find the best height.
 //  - The STL export suits holders made to be sliced with their own profile (e.g. TeQiller's A1
@@ -80,8 +80,8 @@ export const DEFAULT_SETTINGS: MachineSettings = {
   penOffsetY: 25,
   // Holder v4: pen fitted with the nozzle at Z4 and the tip resting on the bare plate.
   penDepth: 4,
-  // Spring compression while drawing: about 0.9 N on the tip (estimated ~0.45 N/mm).
-  press: 2,
+  // Spring compression while drawing: about 0.9 N on the tip (10-leg spring, estimated ~0.6 N/mm).
+  press: 1.5,
   lift: 2,
   // Felt-tip pens like Stabilo get thin, broken lines when they move fast.
   drawSpeed: 30,

@@ -39,7 +39,8 @@ preload  = 1.5;
 
 /* [Carriage and clamp] */
 carr_a = 28;      // long carriage: must be clearly longer than the pen's offset from it, or it jams
-park   = 12;      // how far the park pin holds the pen up
+park   = 12;      // park pin hole position in the tower (fixed: holder already printed)
+park_lift = 8;    // how far you push the pen up to park it (slot in the carriage)
 park_d = 3.0;     // park pin hole, square (pin is 2.6 mm square: 0.2 mm play per side)
 park_p = 2.6;     // park pin bar size
 pin_gap = 8;      // distance between the two spring pins
@@ -107,11 +108,19 @@ module sled() {
     // end pad: full channel width, so it bears on the spring pin (the spring
     // itself is only spring_c thick and would slip past the pin)
     translate([rest_a0 - spring_len - pad_a + 0.02, wall + clr, c0]) cube([pad_a, ch_b - 2*clr, ch_c - 2*clr]);
-    // carriage
-    translate([rest_a0, wall + clr, c0]) cube([carr_a, ch_b - 2*clr, ch_c - 2*clr]);
-    // arm through the slot
+    // carriage, with a cross slot for the park pin: the pin (hole fixed in the
+    // tower, 12 mm above the rest position) catches the carriage after only
+    // park_lift of travel, so the spring isn't squeezed as far.
     arm_b = slot_w - 2*clr;
-    translate([rest_a0, mid_b - arm_b/2, c0 + 1]) cube([carr_a, arm_b, clamp_c0 - c0 - 1 + 0.01]);
+    difference() {
+        union() {
+            translate([rest_a0, wall + clr, c0]) cube([carr_a, ch_b - 2*clr, ch_c - 2*clr]);
+            // arm through the slot
+            translate([rest_a0, mid_b - arm_b/2, c0 + 1]) cube([carr_a, arm_b, clamp_c0 - c0 - 1 + 0.01]);
+        }
+        translate([park_a + park_lift - (park_d + 0.4)/2, -1, wall + ch_c/2 - (park_d + 0.4)/2])
+            cube([park_d + 0.4, outer_b + 2, park_d + 0.4]);
+    }
     // flare and V-block clamp. The clamp sits further out than the arm so its
     // back stays plate_gap clear of the backplate (the plate front is at b = 0.3).
     cm  = max(mid_b, 0.3 + plate_gap + clamp_b/2);          // clamp centre line (b)

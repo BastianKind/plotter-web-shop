@@ -4,8 +4,8 @@ A spring-loaded pen holder for the Bambu Lab A1. It clips onto the toolhead with
 
 ![Holder with the sled fitted](preview.png)
 
-- **Forgiving height:** the spring gives about 20 mm of travel at roughly 0.45 N per mm (estimated). A pen depth that is off by 1–2 mm still draws the same line.
-- **Pen stays in:** a park pin holds the pen 12 mm up while the printer homes and probes. At the pause you pull the pin; after the job you push the pen up and put the pin back.
+- **Forgiving height:** the spring gives about 18 mm of travel at roughly 0.6 N per mm (estimated). A pen depth that is off by 1–2 mm still draws the same line.
+- **Pen stays in:** a park pin holds the pen 8 mm up while the printer homes and probes. At the pause you pull the pin; after the job you push the pen up and put the pin back.
 - **Pens 7–13 mm:** a V-block clamp with two M3 screws from the top, through bridges over the V. Round and hexagonal barrels both centre themselves.
 
 ## Parts
@@ -42,9 +42,9 @@ It cuts off the v1 pen rings and adds the tower. It also rebuilds the sled and p
 2. On the printer's screen, raise Z to **4 mm**.
 3. The sled rests at the bottom of the tower (park pin out). Thread the pen through both bridges, tip down, until the tip just rests on the bare plate.
 4. Tighten both screws. The tip now sits 4 mm below the nozzle: the admin's default "Pen tip below nozzle".
-5. Push the pen up and insert the park pin.
+5. Push the pen up about 8 mm, until the park pin slides through the slot in the carriage, and insert it.
 
-3–6 mm works too, as long as the admin setting is the same number. Don't go above about 8 mm, or the parked tip gets close to the bed.
+3–5 mm works too, as long as the admin setting is the same number. Stay below about 6 mm: parked, the pen is only 8 mm higher, and its tip must stay above the nozzle while the printer homes.
 
 ## Every job
 
