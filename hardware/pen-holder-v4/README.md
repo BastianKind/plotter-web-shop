@@ -38,6 +38,8 @@ It cuts off the v1 pen rings and adds the tower. It also rebuilds the sled and p
 
 ## Fit the pen (once)
 
+[`fit-pen-z4.gcode`](fit-pen-z4.gcode) does steps 1 and 2 for you, offline: it homes, levels the plate, moves the nozzle to the middle at Z4 and pauses. Fit the pen at the pause (steps 3–4), press Resume, then park the pen (step 5).
+
 1. Home the printer with no pen fitted (or parked).
 2. On the printer's screen, raise Z to **4 mm**.
 3. The sled rests at the bottom of the tower (park pin out). Thread the pen through both bridges, tip down, until the tip just rests on the bare plate.
