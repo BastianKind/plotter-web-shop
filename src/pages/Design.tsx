@@ -13,6 +13,7 @@ import { Tooltip } from '../components/Tooltip';
 import { UiIcon, type UiIconName } from '../components/UiIcon';
 import { FORMATS, HAND_ORDER, HANDS, ICONS, PENS, SIZES } from '../data/catalog';
 import { clamp } from '../lib/geometry';
+import { importSvg } from '../lib/svgImport';
 import { designTexts, missingChars, neededChars, writtenCount } from '../lib/handwriting';
 import { INSERTABLE, unknownTokens } from '../lib/personalize';
 import { bulkQuote, chf, copiesQuote, singleQuote } from '../lib/pricing';
@@ -51,6 +52,7 @@ export function Design() {
   const copies = state.mode === 'copies';
   const selected = state.items.find((i) => i.id === state.selectedId) ?? null;
   const textItem = selected?.kind === 'text' ? selected : null;
+  const logo = selected?.kind === 'svg' && selected.uploaded ? selected : null;
   const recipient = bulk ? (state.recipients[state.previewIdx] ?? null) : null;
 
   const [tab, setTab] = useState<IconTab>('all');
@@ -150,12 +152,16 @@ export function Design() {
       toast('That SVG is too large. Keep it under 300 KB.', 'warn');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      dispatch({ type: 'ADD_IMAGE', src: String(reader.result), name: file.name });
-      toast(`${file.name} added to your paper`, 'success');
-    };
-    reader.readAsDataURL(file);
+    file.text().then((text) => {
+      try {
+        const svg = importSvg(text);
+        dispatch({ type: 'ADD_SVG', markup: svg.markup, name: file.name.replace(/\.svg$/i, ''), aspect: svg.aspect, uploaded: true });
+        if (svg.notes.length) toast(svg.notes.join(' '), 'warn');
+        else toast(`${file.name} added to your paper, in your pen’s colour`, 'success');
+      } catch (err) {
+        toast(err instanceof Error ? err.message : 'That SVG couldn’t be read.', 'warn');
+      }
+    });
   };
 
   const unknown = textItem ? unknownTokens(textItem.text) : [];
@@ -364,6 +370,27 @@ export function Design() {
             </div>
 
             <div className="field">
+              <label className="mini-field">
+                <span>Rotation · degrees, clockwise</span>
+                <input
+                  className="input"
+                  type="number"
+                  step={1}
+                  min={-180}
+                  max={180}
+                  disabled={!selected}
+                  value={selected ? (selected.rot ?? 0) : ''}
+                  onFocus={() => dispatch({ type: 'BEGIN_CHANGE' })}
+                  onBlur={() => dispatch({ type: 'END_CHANGE' })}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    if (selected && !Number.isNaN(v)) dispatch({ type: 'UPDATE_ITEM', id: selected.id, patch: { rot: clamp(v, -180, 180) } });
+                  }}
+                />
+              </label>
+            </div>
+
+            <div className="field">
               <div className="label-row">
                 <span className="label">Align on paper</span>
                 <span className="counter">{F.margin} mm margin</span>
@@ -448,7 +475,7 @@ export function Design() {
             <div className="canvas-foot">
               {bulk ? <Pager compact /> : <span />}
               <span className="hint-line">
-                <UiIcon name="move" size={15} /> Drag to move · Use the corners to resize
+                <UiIcon name="move" size={15} /> Drag to move · Corners resize, edges stretch · Top knob turns
               </span>
             </div>
           </section>
@@ -497,6 +524,32 @@ export function Design() {
                 e.target.value = '';
               }}
             />
+            {logo && <hr />}
+            {logo && (
+              <div className="field logo-style">
+                <span className="label">Your icon</span>
+                <div className="tabs" role="radiogroup" aria-label="Icon style">
+                  {(
+                    [
+                      [false, 'Filled'],
+                      [true, 'Outline only'],
+                    ] as [boolean, string][]
+                  ).map(([outline, label]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      role="radio"
+                      aria-checked={!!logo.outline === outline}
+                      className="tab"
+                      onClick={() => dispatch({ type: 'UPDATE_ITEM', id: logo.id, commit: true, patch: { outline } })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="muted tiny">{logo.outline ? 'The pen draws only the edges. Quicker, and lighter on the card.' : 'The pen fills solid areas with close lines, so they look solid.'}</p>
+              </div>
+            )}
             <hr />
             <div className="sel-actions">
               <button type="button" className="btn btn-ghost" disabled={!selected} onClick={() => dispatch({ type: 'DUPLICATE' })}>

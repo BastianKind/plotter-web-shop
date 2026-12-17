@@ -28,6 +28,8 @@ export interface Box {
   y: number;
   w: number;
   h: number;
+  /** Rotation around the box centre in degrees, clockwise. Missing means 0. */
+  rot?: number;
 }
 
 export interface TextItem extends Box {
@@ -51,12 +53,16 @@ export interface ImageItem extends Box {
   name: string;
 }
 
-/** A line icon from the Iconoir library, drawn in the ink colour. */
+/** A line icon from the Iconoir library, or the customer's own SVG (logo), drawn in the ink colour. */
 export interface SvgItem extends Box {
   id: string;
   kind: 'svg';
   name: string;
   markup: string;
+  /** Set for the customer's own SVG; only those offer the filled / outline choice. */
+  uploaded?: boolean;
+  /** Draw only the outlines of filled areas instead of filling them in. */
+  outline?: boolean;
 }
 
 export type Item = TextItem | IconItem | ImageItem | SvgItem;

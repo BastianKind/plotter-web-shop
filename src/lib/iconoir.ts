@@ -26,7 +26,7 @@ const clean = (raw: string) =>
     .trim()
     .replace(/<svg\b([^>]*?)\swidth="[^"]*"/, '<svg$1')
     .replace(/<svg\b([^>]*?)\sheight="[^"]*"/, '<svg$1')
-    .replace('<svg', '<svg aria-hidden="true" focusable="false"');
+    .replace('<svg', '<svg aria-hidden="true" focusable="false" preserveAspectRatio="none"');
 
 export const ICONOIR: IconoirIcon[] = Object.entries(files)
   .map(([path, raw]) => {
