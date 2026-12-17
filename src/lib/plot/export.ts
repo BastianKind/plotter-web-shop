@@ -11,7 +11,7 @@
 //    Plotter Module). Not holder v4: a slicer homes without the pause needed to drop the pen.
 import { FORMATS } from '../../data/catalog';
 import type { FormatKey } from '../../types';
-import { plotStats, type Plot } from './plot';
+import { EDGE_CLEARANCE, orderStrokes, plotStats, type Plot } from './plot';
 import type { Polyline } from './svgpath';
 
 /** A1 build plate. */
@@ -55,6 +55,10 @@ export interface MachineSettings {
   levelBed: boolean;
   /** Also draw a frame inside the paper edges, to check the alignment and measure the pen offset. */
   outline: boolean;
+  /** Business cards: plot each on its own card, or several on an A5 / A4 sheet with cut lines. */
+  cardSheet: CardSheet;
+  /** Business cards on their own: also draw the card's full outline, to cut it from a bigger sheet. */
+  cardCutLine: boolean;
   /** STL ribbon width and height, mm. */
   stlWidth: number;
   stlHeight: number;
@@ -91,6 +95,8 @@ export const DEFAULT_SETTINGS: MachineSettings = {
   pauseSeconds: 0,
   levelBed: true,
   outline: false,
+  cardSheet: 'card',
+  cardCutLine: false,
   stlWidth: 0.45,
   stlHeight: 0.2,
 };
@@ -125,8 +131,7 @@ function toNozzle(s: MachineSettings, format: FormatKey) {
 /** Alignment frame OUTLINE_INSET mm inside the paper edges: measure the gap on each side. */
 export const OUTLINE_INSET = 10;
 
-function outline(w: number, h: number): Polyline {
-  const i = OUTLINE_INSET;
+function frame(w: number, h: number, i: number): Polyline {
   return [
     [i, i],
     [w - i, i],
@@ -136,8 +141,87 @@ function outline(w: number, h: number): Polyline {
   ];
 }
 
-function sheetStrokes(sheet: Sheet, s: MachineSettings): Polyline[] {
-  return s.outline ? [outline(sheet.plot.w, sheet.plot.h), ...sheet.plot.strokes] : sheet.plot.strokes;
+/** What the pen draws on one sheet: the design plus the frames the settings ask for. */
+function sheetStrokes(format: FormatKey, sheet: Sheet, s: MachineSettings): Polyline[] {
+  const { w, h, strokes } = sheet.plot;
+  const extra: Polyline[] = [];
+  if (s.outline) extra.push(frame(w, h, OUTLINE_INSET));
+  if (format === 'card' && s.cardCutLine) extra.push(frame(w, h, 0));
+  return [...extra, ...strokes];
+}
+
+/** Business cards on their own stock, or several on an A5 / A4 sheet. */
+export type CardSheet = 'card' | 'a5' | 'a4';
+
+export interface CardGrid {
+  cols: number;
+  rows: number;
+  /** Cards turned a quarter turn clockwise. */
+  turned: boolean;
+  /** Top-left corner of the grid and size of one cell, sheet mm. */
+  x0: number;
+  y0: number;
+  cw: number;
+  ch: number;
+  perSheet: number;
+}
+
+/**
+ * Where business cards go on a bigger sheet: a grid kept clear of the magnets at the sheet edges and
+ * inside the part of the sheet the pen can reach on the plate (A4 is taller than the plate), turned
+ * a quarter turn if more cards fit that way.
+ */
+export function cardGrid(sheet: Exclude<CardSheet, 'card'>, s: MachineSettings): CardGrid {
+  const S = FORMATS[sheet];
+  const C = FORMATS.card;
+  const p = s.paper[sheet];
+  // Sheet mm the nozzle can reach: invert toNozzle for the plate's edges.
+  const left = Math.max(EDGE_CLEARANCE, -p.x - s.penOffsetX);
+  const right = Math.min(S.w - EDGE_CLEARANCE, BED.w - p.x - s.penOffsetX);
+  const top = Math.max(EDGE_CLEARANCE, p.y + S.h + s.penOffsetY - BED.h);
+  const bottom = Math.min(S.h - EDGE_CLEARANCE, p.y + S.h + s.penOffsetY);
+  const fit = (w: number, h: number) => [Math.max(0, Math.floor((right - left) / w)), Math.max(0, Math.floor((bottom - top) / h))];
+  const [c1, r1] = fit(C.w, C.h);
+  const [c2, r2] = fit(C.h, C.w);
+  const turned = c2 * r2 > c1 * r1;
+  const [cols, rows] = turned ? [c2, r2] : [c1, r1];
+  const [cw, ch] = turned ? [C.h, C.w] : [C.w, C.h];
+  return { cols, rows, turned, cw, ch, x0: (left + right - cols * cw) / 2, y0: (top + bottom - rows * ch) / 2, perSheet: cols * rows };
+}
+
+/**
+ * Lay business cards out on A5 / A4 sheets, filling rows left to right. Cut lines run along every
+ * card edge (shared edges once), only around the cards that are there.
+ */
+export function cardSheets(cards: { plot: Plot; label: string }[], sheet: Exclude<CardSheet, 'card'>, s: MachineSettings): Sheet[] {
+  const S = FORMATS[sheet];
+  const g = cardGrid(sheet, s);
+  const out: Sheet[] = [];
+  if (!g.perSheet) return out;
+  for (let first = 0; first < cards.length; first += g.perSheet) {
+    const batch = cards.slice(first, first + g.perSheet);
+    const n = batch.length;
+    const inRow = (r: number) => Math.max(0, Math.min(g.cols, n - r * g.cols));
+    const inCol = (c: number) => Math.max(0, Math.min(g.rows, Math.ceil((n - c) / g.cols)));
+    const cuts: Polyline[] = [];
+    for (let r = 0; r <= g.rows; r++) {
+      const len = Math.max(r > 0 ? inRow(r - 1) : 0, inRow(r));
+      if (len) cuts.push([[g.x0, g.y0 + r * g.ch], [g.x0 + len * g.cw, g.y0 + r * g.ch]]);
+    }
+    for (let c = 0; c <= g.cols; c++) {
+      const len = Math.max(c > 0 ? inCol(c - 1) : 0, inCol(c));
+      if (len) cuts.push([[g.x0 + c * g.cw, g.y0], [g.x0 + c * g.cw, g.y0 + len * g.ch]]);
+    }
+    const strokes = batch.flatMap((card, i) => {
+      const cx = g.x0 + (i % g.cols) * g.cw;
+      const cy = g.y0 + Math.floor(i / g.cols) * g.ch;
+      const place = ([x, y]: [number, number]): [number, number] => (g.turned ? [cx + FORMATS.card.h - y, cy + x] : [cx + x, cy + y]);
+      return card.plot.strokes.map((l) => l.map(place));
+    });
+    const label = n > 1 ? `${batch[0].label} … ${batch[n - 1].label}` : batch[0].label;
+    out.push({ label: `${S.label}, ${n} card${n > 1 ? 's' : ''}: ${label}`, plot: { w: S.w, h: S.h, strokes: orderStrokes([...strokes, ...cuts]), warnings: [] } });
+  }
+  return out;
 }
 
 export function estimateSeconds(strokes: Polyline[], s: MachineSettings) {
@@ -156,7 +240,7 @@ function strokeSeconds(from: [number, number], line: Polyline, s: MachineSetting
 /** Nozzle moves that leave the A1's 256 × 256 mm plate. */
 export function outOfBed(format: FormatKey, sheets: Sheet[], s: MachineSettings): boolean {
   const to = toNozzle(s, format);
-  return sheets.some((sh) => sheetStrokes(sh, s).some((l) => l.some((p) => {
+  return sheets.some((sh) => sheetStrokes(format, sh, s).some((l) => l.some((p) => {
     const [x, y] = to(p);
     return x < 0 || x > BED.w || y < 0 || y > BED.h;
   })));
@@ -304,7 +388,7 @@ export function toGcode(format: FormatKey, sheets: Sheet[], s: MachineSettings, 
   return buildGcode(
     format,
     sheets.map((sh) => {
-      const strokes = sheetStrokes(sh, s);
+      const strokes = sheetStrokes(format, sh, s);
       return { label: sh.label, strokes, zDown: strokes.map(() => down) };
     }),
     s,

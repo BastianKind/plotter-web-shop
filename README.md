@@ -52,7 +52,7 @@ For each order you see the customer, the order details, a status (New / Plotting
 
 The export is set up for a **Bambu Lab A1 with the spring-loaded [pen holder v4](hardware/pen-holder-v4/README.md) and a Stabilo pen**, whose tip sits 4 mm below the nozzle:
 
-- **G-code**: goes straight to the printer (SD card or Bambu Studio). No extrusion; the printer's own pause warms the nozzle to 90 °C unless you set timed pauses. Start it with the pen *parked* (held up by the park pin): it homes and probes the plate under the paper for a height mesh (the nozzle touches the plate, and a pen below it would hit first), pauses so you can pull the pin, then draws. Heights follow from the pen depth: tip touches the paper at Z = 4 + paper thickness, drawing compresses the spring 1.5 mm past that, travel lifts 2 mm. Bulk orders can go in one file that pauses for a fresh sheet between cards.
+- **G-code**: goes straight to the printer (SD card or Bambu Studio). No extrusion; the printer's own pause warms the nozzle to 90 °C unless you set timed pauses. Start it with the pen *parked* (held up by the park pin): it homes and probes the plate under the paper for a height mesh (the nozzle touches the plate, and a pen below it would hit first), pauses so you can pull the pin, then draws. Heights follow from the pen depth: tip touches the paper at Z = 4 + paper thickness, drawing compresses the spring 1.5 mm past that, travel lifts 2 mm. Bulk orders can go in one file that pauses for a fresh sheet between cards. Business cards can also go several to an A5 (4) or A4 (8, the part the pen reaches on the plate) sheet, with cut lines along every card edge; on their own, an option draws the card's full outline for cutting it from a bigger sheet.
 - **Pen-height test**: on an A5 sheet, 19 lines that step the pen down 0.1 mm per row, from 0.8 mm above the expected touch height to 1 mm below it. Pick the best row in the admin and it sets the pen depth so the pen draws at that height. With the spring holder this is rarely needed.
 - **STL**: only for holders made to be sliced with their own profile (e.g. TeQiller's A1 Plotter Module). Not for holder v4: a slicer's start G-code homes without a pause, so the pen can't be dropped.
 - **SVG**: the same strokes, for checking or other plotters.
@@ -102,7 +102,7 @@ Every job runs the same way. The sections below say how to place each paper.
 5. Press **Resume**. The printer draws, then brings the bed forward with the finished note.
 6. Push the pen up and put the park pin back before the next job: the next file homes and probes again.
 
-Bulk orders ("G-code for all … cards") and many copies ("Sheets in one G-code file") pause between sheets. Put in the next sheet the same way (jig on, paper in, magnets, jig off) and press Resume. The pen stays in.
+Bulk orders ("G-code for all … cards") and many copies ("Sheets in one G-code file", or "Cards in one G-code file" when business cards go on A5 / A4 sheets) pause between sheets. Put in the next sheet the same way (jig on, paper in, magnets, jig off) and press Resume. The pen stays in.
 
 ### 4. Test a new printer, pen or paper
 

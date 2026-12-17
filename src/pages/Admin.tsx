@@ -4,12 +4,12 @@ import { PaperSurface } from '../components/Paper';
 import { UiIcon } from '../components/UiIcon';
 import { FORMATS, HANDS, penOf } from '../data/catalog';
 import { deleteOrder, hasServer, loadOrders, NeedsPassword, restoreDemoOrders, setAdminPassword, STATUS_LABEL, updateOrder, type OrderStatus, type StoredOrder } from '../lib/orders';
-import { BED, DEFAULT_SETTINGS, OUTLINE_INSET, download, estimateSeconds, outOfBed, HEIGHT_TEST, heightTestZ, penDepthFromRow, penHeights, stlPlacement, toGcode, toHeightTest, toStl, toSvg, type MachineSettings, type PaperPlacement, type Sheet } from '../lib/plot/export';
+import { BED, cardGrid, cardSheets, DEFAULT_SETTINGS, OUTLINE_INSET, download, estimateSeconds, outOfBed, HEIGHT_TEST, heightTestZ, penDepthFromRow, penHeights, stlPlacement, toGcode, toHeightTest, toStl, toSvg, type CardSheet, type MachineSettings, type PaperPlacement, type Sheet } from '../lib/plot/export';
 import { writtenCount } from '../lib/handwriting';
 import { HAND_TO_STROKE, STROKE_FONTS, type StrokeFontKey } from '../lib/plot/font';
-import { buildPlot, defaultPenFont, plotStats, type PenFont, type Plot } from '../lib/plot/plot';
+import { buildPlot, defaultPenFont, EDGE_CLEARANCE, plotStats, type PenFont, type Plot } from '../lib/plot/plot';
 import { chf } from '../lib/pricing';
-import type { Mode, Recipient } from '../types';
+import type { FormatKey, Mode, Recipient } from '../types';
 
 const MODE_LABEL: Record<Mode, string> = { single: 'One note', copies: 'Many copies', bulk: 'Sending to many' };
 // v3: paper positions come from the paper jig. v2 settings (pen depth, press, offsets…) are kept,
@@ -114,7 +114,6 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
   useEffect(() => {
     setFont(defaultPenFont(order.look));
     setAllSheets(false);
-    setSheetCount(1);
   }, [order.number, order.look.hand]);
 
   useEffect(() => {
@@ -126,29 +125,51 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
   }, [settings]);
 
   const set = <K extends keyof MachineSettings>(key: K) => (v: MachineSettings[K]) => setSettings((s) => ({ ...s, [key]: v }));
-  const paper = settings.paper[order.format];
-  const setPaper = (patch: Partial<PaperPlacement>) => setSettings((s) => ({ ...s, paper: { ...s.paper, [order.format]: { ...paper, ...patch } } }));
 
   const recipient = bulk ? order.recipients[recipientIdx] ?? null : null;
   const plot = useMemo(() => buildPlot({ format: order.format, look: order.look, items: order.items, recipient, font }), [order, recipient, font]);
-  const stats = plotStats(plot.strokes);
-  const seconds = estimateSeconds(plot.strokes, settings);
 
-  const sheets = (): Sheet[] => {
+  // Business cards can go several to an A5 / A4 sheet, with cut lines.
+  const onSheet: Exclude<CardSheet, 'card'> | null = order.format === 'card' && settings.cardSheet !== 'card' ? settings.cardSheet : null;
+  const grid = onSheet ? cardGrid(onSheet, settings) : null;
+  /** The paper the G-code is made for. */
+  const paperFormat: FormatKey = onSheet ?? order.format;
+  const PF = FORMATS[paperFormat];
+  const maxCopies = Math.max(1, order.count);
+  const copies = order.mode === 'copies' ? Math.max(1, Math.min(maxCopies, sheetCount)) : 1;
+
+  // A new order or paper choice starts with one sheet's worth of copies.
+  useEffect(() => setSheetCount(grid?.perSheet ? Math.min(maxCopies, grid.perSheet) : 1), [order.number, settings.cardSheet]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** One entry per card or note, in plotting order. */
+  const pieces = (): { plot: Plot; label: string }[] => {
     if (bulk && allSheets) return order.recipients.map((r) => ({ label: fullName(r), plot: buildPlot({ format: order.format, look: order.look, items: order.items, recipient: r, font }) }));
     const label = recipient ? fullName(recipient) : order.customer.name;
-    const n = order.mode === 'copies' ? Math.max(1, Math.min(order.count, sheetCount)) : 1;
-    return Array.from({ length: n }, (_, i) => ({ plot, label: n > 1 ? `copy ${i + 1}` : label }));
+    return Array.from({ length: copies }, (_, i) => ({ plot, label: copies > 1 ? `copy ${i + 1}` : label }));
   };
-  const z = penHeights(settings, order.format);
-  const offBed = outOfBed(order.format, [{ plot, label: '' }], settings);
-  const placement = stlPlacement(order.format, plot, settings);
-  const base = `${order.number}${recipient ? `-${slug(fullName(recipient))}` : ''}`;
+  const sheets = (): Sheet[] => (onSheet ? cardSheets(pieces(), onSheet, settings) : pieces());
+  // The preview shows the first sheet: a full one when there are enough cards.
+  const sheetsNeeded = grid?.perSheet ? Math.ceil((bulk && allSheets ? order.recipients.length : copies) / grid.perSheet) : 0;
+  const onFirstSheet = grid ? Math.min(grid.perSheet, bulk && allSheets ? order.recipients.length : copies) : 1;
+  const shown = useMemo(() => (onSheet ? (cardSheets(Array.from({ length: onFirstSheet }, () => ({ plot, label: '' })), onSheet, settings)[0]?.plot ?? { ...plot, w: PF.w, h: PF.h, strokes: [] }) : plot), [onSheet, onFirstSheet, plot, settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stats = plotStats(shown.strokes);
+  const seconds = estimateSeconds(shown.strokes, settings);
+  // On a big sheet the card edges are cut lines, not paper edges held by magnets.
+  const warnings = onSheet ? plot.warnings.filter((w) => !w.startsWith('The design comes closer')) : plot.warnings;
+
+  const paper = settings.paper[paperFormat];
+  const setPaper = (patch: Partial<PaperPlacement>) => setSettings((s) => ({ ...s, paper: { ...s.paper, [paperFormat]: { ...paper, ...patch } } }));
+  const z = penHeights(settings, paperFormat);
+  const offBed = outOfBed(paperFormat, [{ plot: shown, label: '' }], settings);
+  const placement = stlPlacement(paperFormat, shown, settings);
+  const base = `${order.number}${recipient ? `-${slug(fullName(recipient))}` : ''}${onSheet ? `-${onSheet}` : ''}`;
 
   const exportGcode = () => {
     const list = sheets();
-    const name = bulk && allSheets ? `${order.number}-all-${list.length}` : list.length > 1 ? `${base}-x${list.length}` : base;
-    download(`${name}.gcode`, toGcode(order.format, list, settings, `Order ${order.number} · ${F.label} · ${list.length} sheet(s)`), 'text/plain');
+    const n = pieces().length;
+    const name = bulk && allSheets ? `${order.number}-all-${n}${onSheet ? `-${onSheet}` : ''}` : n > 1 ? `${base}-x${n}` : base;
+    const what = onSheet ? `${n} business card(s) on ${list.length} ${PF.label} sheet(s)` : `${F.label} · ${list.length} sheet(s)`;
+    download(`${name}.gcode`, toGcode(paperFormat, list, settings, `Order ${order.number} · ${what}`), 'text/plain');
   };
 
   return (
@@ -166,14 +187,14 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
           <PaperSurface format={order.format} look={order.look} items={order.items} width={order.format === 'card' ? 300 : 240} recipient={recipient} />
         </figure>
         <figure>
-          <figcaption>What the pen draws</figcaption>
-          <PlotPreview plot={plot} width={order.format === 'card' ? 300 : 240} color={pen.color} line={pen.width} />
+          <figcaption>What the pen draws{onSheet ? ` · first ${PF.label} sheet` : ''}</figcaption>
+          <PlotPreview plot={shown} width={onSheet ? 240 : order.format === 'card' ? 300 : 240} color={pen.color} line={pen.width} />
         </figure>
       </div>
 
-      {plot.warnings.length > 0 && (
+      {warnings.length > 0 && (
         <ul className="admin-warnings">
-          {plot.warnings.map((w) => (
+          {warnings.map((w) => (
             <li key={w} className="notice">
               <UiIcon name="alert" size={16} /> {w}
             </li>
@@ -191,7 +212,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
           <dd>{(stats.draw / 1000).toFixed(1)} m</dd>
         </div>
         <div>
-          <dt>Time per sheet</dt>
+          <dt>Time per {onSheet ? `${PF.label} sheet` : 'sheet'}</dt>
           <dd>≈ {minutes(seconds)}</dd>
         </div>
       </dl>
@@ -209,30 +230,57 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
             ))}
           </select>
         </div>
+        {order.format === 'card' && (
+          <div className="field">
+            <label htmlFor="ms-card-sheet">Print the cards on</label>
+            <select id="ms-card-sheet" className="input" value={settings.cardSheet} onChange={(e) => set('cardSheet')(e.target.value as CardSheet)}>
+              <option value="card">Business card stock, one card per sheet</option>
+              {(['a5', 'a4'] as const).map((k) => (
+                <option key={k} value={k}>
+                  {FORMATS[k].label} sheets, {cardGrid(k, settings).perSheet} cards each, with cut lines
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {bulk && (
           <label className="check">
             <input type="checkbox" checked={allSheets} onChange={(e) => setAllSheets(e.target.checked)} />
             <span>
-              G-code for all {order.recipients.length} cards, pausing for a fresh sheet between each
+              G-code for all {order.recipients.length} cards, pausing for a fresh sheet between {onSheet ? `each ${PF.label} sheet` : 'each'}
             </span>
           </label>
         )}
         {order.mode === 'copies' && (
-          <NumField label={`Sheets in one G-code file (of ${order.count})`} value={sheetCount} onChange={(v) => setSheetCount(Math.max(1, Math.min(order.count, Math.round(v) || 1)))} />
+          <NumField
+            label={onSheet ? `Cards in one G-code file (of ${order.count}; ${grid!.perSheet} per ${PF.label} sheet)` : `Sheets in one G-code file (of ${order.count})`}
+            value={sheetCount}
+            onChange={(v) => setSheetCount(Math.max(1, Math.min(maxCopies, Math.round(v) || 1)))}
+          />
+        )}
+        {onSheet && grid && !grid.perSheet && (
+          <p className="notice">
+            <UiIcon name="alert" size={16} /> No business card fits on the part of this {PF.label} sheet the pen can reach. Check the {PF.label} paper corner and the pen offset in the settings.
+          </p>
+        )}
+        {onSheet && grid && grid.perSheet > 0 && (
+          <p className="muted small">
+            {sheetsNeeded > 1 ? `${sheetsNeeded} ${PF.label} sheets in this file, pausing for a fresh sheet between each.` : `1 ${PF.label} sheet in this file.`} Cards {grid.turned ? 'turned a quarter turn, ' : ''}in a {grid.cols} × {grid.rows} grid, kept {EDGE_CLEARANCE} mm from the sheet edges and inside the part of the sheet the pen can reach.
+          </p>
         )}
       </div>
 
       <details className="admin-settings">
         <summary>Printer & pen settings</summary>
         <p className="muted small">
-          Saved in this browser. The holder is rigid, so heights come from how far the pen tip sits below the nozzle plus the paper thickness. On this {F.label} paper the tip touches at Z {z.touch.toFixed(2)}, draws at Z {z.down.toFixed(2)} and travels at Z {z.up.toFixed(2)}. Bed is {BED.w} × {BED.h} mm.
+          Saved in this browser. The holder is rigid, so heights come from how far the pen tip sits below the nozzle plus the paper thickness. On this {PF.label} paper the tip touches at Z {z.touch.toFixed(2)}, draws at Z {z.down.toFixed(2)} and travels at Z {z.up.toFixed(2)}. Bed is {BED.w} × {BED.h} mm.
         </p>
         <div className="admin-grid">
-          <NumField label={`${F.label} paper, front-left corner X`} unit="mm" value={paper.x} onChange={(x) => setPaper({ x })} />
-          <NumField label={`${F.label} paper, front-left corner Y`} unit="mm" value={paper.y} onChange={(y) => setPaper({ y })} />
+          <NumField label={`${PF.label} paper, front-left corner X`} unit="mm" value={paper.x} onChange={(x) => setPaper({ x })} />
+          <NumField label={`${PF.label} paper, front-left corner Y`} unit="mm" value={paper.y} onChange={(y) => setPaper({ y })} />
           <NumField label="Pen offset X (nozzle − pen)" unit="mm" step={0.1} value={settings.penOffsetX} onChange={set('penOffsetX')} />
           <NumField label="Pen offset Y (nozzle − pen)" unit="mm" step={0.1} value={settings.penOffsetY} onChange={set('penOffsetY')} />
-          <NumField label={`${F.label} paper thickness`} unit="mm" step={0.05} value={paper.thickness} onChange={(thickness) => setPaper({ thickness })} />
+          <NumField label={`${PF.label} paper thickness`} unit="mm" step={0.05} value={paper.thickness} onChange={(thickness) => setPaper({ thickness })} />
           <NumField label="Pen tip below nozzle" unit="mm" step={0.1} value={settings.penDepth} onChange={set('penDepth')} />
           <NumField label="Press (past first touch)" unit="mm" step={0.1} value={settings.press} onChange={set('press')} />
           <NumField label="Lift while travelling" unit="mm" step={0.5} value={settings.lift} onChange={set('lift')} />
@@ -263,6 +311,14 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
             Also draw an alignment frame {OUTLINE_INSET} mm inside the paper edges. Run it once on scrap paper (A5 is easiest): if the left gap measures 12 mm, add −2 to pen offset X; if the front gap (paper edge nearest you) measures 8 mm, add +2 to pen offset Y.
           </span>
         </label>
+        {order.format === 'card' && !onSheet && (
+          <label className="check">
+            <input type="checkbox" checked={settings.cardCutLine} onChange={(e) => set('cardCutLine')(e.target.checked)} />
+            <span>
+              Also draw the card’s full outline ({F.w} × {F.h} mm), to cut it out of a bigger sheet such as A5. Move the card’s front-left corner X and Y above in by 10 mm or more, so all four lines land on the paper and clear the magnets.
+            </span>
+          </label>
+        )}
         <button type="button" className="btn btn-ghost" onClick={() => setSettings(DEFAULT_SETTINGS)}>
           Reset to defaults
         </button>
@@ -275,16 +331,16 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
       )}
 
       <div className="admin-actions">
-        <button type="button" className="btn btn-primary" onClick={exportGcode} disabled={!plot.strokes.length}>
+        <button type="button" className="btn btn-primary" onClick={exportGcode} disabled={!plot.strokes.length || grid?.perSheet === 0}>
           <UiIcon name="download" /> G-code for the A1
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => download('pen-height-test-a5.gcode', toHeightTest(settings), 'text/plain')}>
           <UiIcon name="download" /> Pen-height test (A5)
         </button>
-        <button type="button" className="btn btn-secondary" onClick={() => download(`${base}.stl`, toStl(plot, settings), 'model/stl')} disabled={!plot.strokes.length}>
+        <button type="button" className="btn btn-secondary" onClick={() => download(`${base}.stl`, toStl(shown, settings), 'model/stl')} disabled={!plot.strokes.length}>
           <UiIcon name="download" /> STL
         </button>
-        <button type="button" className="btn btn-secondary" onClick={() => download(`${base}.svg`, toSvg(plot, pen.color, pen.width), 'image/svg+xml')} disabled={!plot.strokes.length}>
+        <button type="button" className="btn btn-secondary" onClick={() => download(`${base}.svg`, toSvg(shown, pen.color, pen.width), 'image/svg+xml')} disabled={!plot.strokes.length}>
           <UiIcon name="download" /> SVG
         </button>
       </div>
@@ -294,9 +350,9 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
           <h3>G-code (straight to the printer)</h3>
           <ol>
             <li>
-              {order.format === 'a4'
+              {paperFormat === 'a4'
                 ? 'Put one edge bar on the plate’s left edge and the A4 front stop on its front edge. Slide the A4 sheet against the bar and the stop (it hangs over the front), hold it down with magnets right at the edges, then take the jig parts off. The pen stays 10 mm from the edges.'
-                : `Put the two edge bars on the plate’s left and front edges, slide the ${F.label} ${order.format === 'card' ? 'card' : 'sheet'} into the corner their fences make, hold it down with magnets right at the edges, then take the bars off. The pen stays 10 mm from the edges.`}{' '}
+                : `Put the two edge bars on the plate’s left and front edges, slide the ${PF.label} ${paperFormat === 'card' ? 'card' : 'sheet'} into the corner their fences make, hold it down with magnets right at the edges, then take the bars off. The pen stays 10 mm from the edges.`}{' '}
               <span className="muted">
                 (Front-left corner at X {paper.x} / Y {paper.y}; jig in <code>hardware/paper-jig</code>.)
               </span>
