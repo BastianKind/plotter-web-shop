@@ -3,7 +3,7 @@ export type Step = 'paper' | 'recipients' | 'design' | 'checkout' | 'done';
 export type Mode = 'single' | 'copies' | 'bulk';
 export type FormatKey = 'a4' | 'a5' | 'card';
 export type HandKey = 'jamie' | 'noah' | 'lea' | 'own';
-export type InkKey = 'charcoal' | 'blue' | 'sepia';
+export type PenKey = 'stabilo88' | 'fcF' | 'fcS';
 export type SizeKey = 'small' | 'medium' | 'large' | 'mixed';
 export type Align = 'left' | 'center' | 'right' | 'justify';
 export type Delivery = 'direct' | 'bundle';
@@ -81,7 +81,8 @@ export interface Handwriting {
 
 export interface Look {
   hand: HandKey;
-  ink: InkKey;
+  /** The pen (see PENS). Called `ink` because older orders stored an ink colour here. */
+  ink: PenKey;
   /** Only used with hand 'own'. Kept when another style is picked, so switching back doesn't lose it. */
   handwriting?: Handwriting;
 }

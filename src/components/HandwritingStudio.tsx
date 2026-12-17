@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { INKS } from '../data/catalog';
+import { penOf } from '../data/catalog';
 import { CHAR_SETS, PAD, designTexts, emptyHandwriting, finishStroke, isWritten, missingChars, neededChars } from '../lib/handwriting';
 import { useShop } from '../state/shop';
 import { Modal } from './Modal';
@@ -117,7 +117,7 @@ function Tile({ char, strokes, current, needed, onPick }: { char: string; stroke
 export function HandwritingStudio({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { state, dispatch } = useShop();
   const hw = state.look.handwriting;
-  const color = INKS[state.look.ink].color;
+  const color = penOf(state.look.ink).color;
   const bulk = state.mode === 'bulk';
   const needed = useMemo(() => neededChars(designTexts(state.items, bulk ? state.recipients : [])), [state.items, state.recipients, bulk]);
   const tabs = useMemo(() => [{ key: 'note', label: 'Your note', chars: needed }, ...CHAR_SETS], [needed]);

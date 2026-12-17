@@ -4,10 +4,10 @@ import { PaperSurface } from '../components/Paper';
 import { QtyInput } from '../components/QtyInput';
 import { Tooltip } from '../components/Tooltip';
 import { UiIcon } from '../components/UiIcon';
-import { FORMATS, HANDS, INKS, PRICES } from '../data/catalog';
+import { FORMATS, HANDS, penOf, PRICES } from '../data/catalog';
 import { arrivalRange, orderNumber } from '../lib/dates';
 import { designTexts, missingChars, neededChars } from '../lib/handwriting';
-import { saveOrder } from '../lib/orders';
+import { NumberTaken, saveOrder } from '../lib/orders';
 import { COPIES_LETTER_MAX, bulkQuote, chf, copiesQuote, singleQuote } from '../lib/pricing';
 import { MAX_COPIES, useShop } from '../state/shop';
 import type { Mode, PlacedOrder, Shipping } from '../types';
@@ -65,6 +65,8 @@ export function Checkout() {
   // Business cards usually go without envelopes; notes come with one.
   const [envelope, setEnvelope] = useState(!(copies && state.format === 'card'));
   const [consent, setConsent] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const single = singleQuote(state.format, state.look.hand, qty, envelope, shipping);
   const cq = copiesQuote(state.format, state.look.hand, state.copies, envelope, shipping);
@@ -104,7 +106,8 @@ export function Checkout() {
     </div>
   );
 
-  const place = () => {
+  const place = async () => {
+    if (saving) return;
     const next: typeof errors = {};
     for (const [key, ok, msg] of RULES) if (!ok(form[key])) next[key] = msg;
     if (bulk && !consent) next.consent = 'Confirm that you’re allowed to use these addresses.';
@@ -115,7 +118,7 @@ export function Checkout() {
       return;
     }
     const order: PlacedOrder = {
-      number: orderNumber(),
+      number: '',
       mode,
       firstName: form.name.trim().split(/\s+/)[0] ?? '',
       email: form.email.trim(),
@@ -125,17 +128,34 @@ export function Checkout() {
       express: !bulk && !parcel && shipping === 'express',
       placedAt: Date.now(),
     };
-    // No backend yet: keep the full order in this browser so the admin page can plot it.
-    saveOrder({
+    // The full order goes to the order server (or this browser without one), so the admin page can plot it.
+    const full = {
       ...order,
-      status: 'new',
       customer: { name: form.name.trim(), company: form.company.trim(), street: form.street.trim(), plz: form.plz.trim(), city: form.city.trim(), country: form.country },
       format: state.format,
       look: state.look,
       items: state.items,
       recipients: bulk ? state.recipients : [],
       envelope: bulk ? state.bulkEnvelopes : envelope,
-    });
+    };
+    setSaving(true);
+    setSaveError('');
+    let saved = false;
+    // Order numbers are random; on the rare clash with an existing order, draw a new one.
+    for (let attempt = 0; attempt < 3 && !saved; attempt++) {
+      order.number = orderNumber();
+      try {
+        saved = await saveOrder({ ...full, number: order.number, status: 'new' });
+        if (!saved) break;
+      } catch (e) {
+        if (!(e instanceof NumberTaken)) break;
+      }
+    }
+    setSaving(false);
+    if (!saved) {
+      setSaveError('We couldn’t save your order. Please check your connection and try again.');
+      return;
+    }
     dispatch({ type: 'PLACE_ORDER', order });
   };
 
@@ -317,7 +337,7 @@ export function Checkout() {
                   {F.label} machine-written {F.noun}
                 </strong>
                 <p className="muted small">
-                  {F.sizeLabel} · Ivory 300 gsm · {INKS[state.look.ink].label} ink · {HANDS[state.look.hand].short} · Written with a real pen by machine
+                  {F.sizeLabel} · Ivory 300 gsm · {penOf(state.look.ink).label} · {HANDS[state.look.hand].short} · Written with a real pen by machine
                 </p>
               </div>
               <button type="button" className="btn-link" onClick={() => dispatch({ type: 'GO', step: 'design' })}>
@@ -438,9 +458,14 @@ export function Checkout() {
               {copies && !parcel ? ` · more than ${COPIES_LETTER_MAX} copies ship as a parcel` : ''}
             </p>
 
-            <button type="button" className="btn btn-primary btn-block" onClick={place}>
-              {payLabel} <UiIcon name="arrowRight" />
+            <button type="button" className="btn btn-primary btn-block" onClick={place} disabled={saving}>
+              {saving ? 'Placing your order…' : payLabel} <UiIcon name="arrowRight" />
             </button>
+            {saveError && (
+              <p className="field-error" role="alert">
+                {saveError}
+              </p>
+            )}
             <p className="secure">
               <UiIcon name="shield" size={15} /> Prototype checkout · nothing is charged
             </p>
@@ -465,7 +490,7 @@ export function Checkout() {
           </span>
         }
         right={
-          <button type="button" className="btn btn-primary" onClick={place}>
+          <button type="button" className="btn btn-primary" onClick={place} disabled={saving}>
             {pay === 'invoice' ? 'Place order' : 'Pay & place order'} <UiIcon name="arrowRight" />
           </button>
         }

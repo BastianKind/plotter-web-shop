@@ -31,3 +31,6 @@ coverage/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Orders saved by the local order server
+data/

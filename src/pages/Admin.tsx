@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import logo from '../assets/logo.svg';
 import { PaperSurface } from '../components/Paper';
 import { UiIcon } from '../components/UiIcon';
-import { FORMATS, HANDS, INKS } from '../data/catalog';
-import { deleteOrder, loadOrders, restoreDemoOrders, STATUS_LABEL, updateOrder, type OrderStatus, type StoredOrder } from '../lib/orders';
+import { FORMATS, HANDS, penOf } from '../data/catalog';
+import { deleteOrder, hasServer, loadOrders, NeedsPassword, restoreDemoOrders, setAdminPassword, STATUS_LABEL, updateOrder, type OrderStatus, type StoredOrder } from '../lib/orders';
 import { BED, DEFAULT_SETTINGS, OUTLINE_INSET, download, estimateSeconds, outOfBed, HEIGHT_TEST, heightTestZ, penDepthFromRow, penHeights, stlPlacement, toGcode, toHeightTest, toStl, toSvg, type MachineSettings, type PaperPlacement, type Sheet } from '../lib/plot/export';
 import { writtenCount } from '../lib/handwriting';
 import { HAND_TO_STROKE, STROKE_FONTS, type StrokeFontKey } from '../lib/plot/font';
@@ -43,11 +43,11 @@ const slug = (s: string) => s.normalize('NFKD').replace(/[^\w]+/g, '-').replace(
 const fullName = (r: Recipient) => `${r.first} ${r.last}`.trim();
 const minutes = (sec: number) => (sec < 90 ? `${Math.round(sec)} s` : `${Math.round(sec / 60)} min`);
 
-function PlotPreview({ plot, width, color }: { plot: Plot; width: number; color: string }) {
+function PlotPreview({ plot, width, color, line }: { plot: Plot; width: number; color: string; line: number }) {
   const d = useMemo(() => plot.strokes.map((l) => 'M' + l.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')).join(''), [plot]);
   return (
     <svg className="paper plot-preview" viewBox={`0 0 ${plot.w} ${plot.h}`} style={{ width, height: (width * plot.h) / plot.w }} role="img" aria-label="Pen strokes">
-      <path d={d} fill="none" stroke={color} strokeWidth={0.35} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke={color} strokeWidth={line} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -105,6 +105,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
   const [settings, setSettings] = useState<MachineSettings>(loadSettings);
   const [font, setFont] = useState<PenFont>(defaultPenFont(order.look));
   const letters = writtenCount(order.look.handwriting);
+  const pen = penOf(order.look.ink);
   const [allSheets, setAllSheets] = useState(false);
   const [sheetCount, setSheetCount] = useState(1);
   const bulk = order.mode === 'bulk';
@@ -156,7 +157,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         <h2 className="panel-title">
           <UiIcon name="pen" /> Plot on the Bambu Lab A1
         </h2>
-        <span className="chip">pen plotter v1 · Stabilo</span>
+        <span className="chip">pen holder v4 · {pen.label}</span>
       </div>
 
       <div className="admin-previews">
@@ -166,7 +167,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         </figure>
         <figure>
           <figcaption>What the pen draws</figcaption>
-          <PlotPreview plot={plot} width={order.format === 'card' ? 300 : 240} color={INKS[order.look.ink].color} />
+          <PlotPreview plot={plot} width={order.format === 'card' ? 300 : 240} color={pen.color} line={pen.width} />
         </figure>
       </div>
 
@@ -242,7 +243,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         </div>
         <label className="check">
           <input type="checkbox" checked={settings.pauseToLowerPen} onChange={(e) => set('pauseToLowerPen')(e.target.checked)} />
-          <span>Pause after homing so I can fit the pen (start without it: the nozzle probes the bed while homing)</span>
+          <span>Pause after homing so I can drop the pen (start with it parked: the nozzle probes the bed while homing)</span>
         </label>
         <div className="admin-grid">
           <NumField label="Timed pauses (0 = wait for Resume)" unit="s" step={10} value={settings.pauseSeconds} onChange={(v) => set('pauseSeconds')(Math.max(0, v || 0))} />
@@ -283,7 +284,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         <button type="button" className="btn btn-secondary" onClick={() => download(`${base}.stl`, toStl(plot, settings), 'model/stl')} disabled={!plot.strokes.length}>
           <UiIcon name="download" /> STL
         </button>
-        <button type="button" className="btn btn-secondary" onClick={() => download(`${base}.svg`, toSvg(plot, INKS[order.look.ink].color), 'image/svg+xml')} disabled={!plot.strokes.length}>
+        <button type="button" className="btn btn-secondary" onClick={() => download(`${base}.svg`, toSvg(plot, pen.color, pen.width), 'image/svg+xml')} disabled={!plot.strokes.length}>
           <UiIcon name="download" /> SVG
         </button>
       </div>
@@ -300,10 +301,10 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
                 (Front-left corner at X {paper.x} / Y {paper.y}; jig in <code>hardware/paper-jig</code>.)
               </span>
             </li>
-            <li>Take the pen out of the holder, then start the file (copy it to the SD card, or Bambu Studio: File → Import → G-code, then Print).</li>
-            <li>When the printer pauses after homing, screw the pen in so its tip sits {settings.penDepth} mm below the nozzle{settings.pauseSeconds > 0 ? ` within ${Math.round(settings.pauseSeconds)} s; the printer carries on by itself` : ' and press Resume'}.</li>
+            <li>Park the pen (push it up, park pin in), then start the file (copy it to the SD card, or Bambu Studio: File → Import → G-code, then Print).</li>
+            <li>When the printer pauses after homing, pull the park pin so the pen drops (tip {settings.penDepth} mm below the nozzle){settings.pauseSeconds > 0 ? ` within ${Math.round(settings.pauseSeconds)} s; the printer carries on by itself` : ' and press Resume'}. When it’s done, push the pen up and put the pin back.</li>
             <li>
-              Pen height: fit the pen the same way every time (same spacer), then run the pen-height test on an A5 sheet. It draws {HEIGHT_TEST.rows} lines, stepping the pen {HEIGHT_TEST.step} mm lower per row, from {HEIGHT_TEST.top} mm above where the tip should touch to {((HEIGHT_TEST.rows - 1) * HEIGHT_TEST.step - HEIGHT_TEST.top).toFixed(1)} mm below it. Row n is n cm below the top edge. You can stop the print once the lines get clearly thicker, so the tip isn’t pushed further. Then pick the row that looks best (even from start to end, not squashed):
+              Pen height: fit the pen once with the nozzle at Z {settings.penDepth} and the tip resting on the plate, then (only if lines look off) run the pen-height test on an A5 sheet. It draws {HEIGHT_TEST.rows} lines, stepping the pen {HEIGHT_TEST.step} mm lower per row, from {HEIGHT_TEST.top} mm above where the tip should touch to {((HEIGHT_TEST.rows - 1) * HEIGHT_TEST.step - HEIGHT_TEST.top).toFixed(1)} mm below it. Row n is n cm below the top edge. You can stop the print once the lines get clearly thicker, so the tip isn’t pushed further. Then pick the row that looks best (even from start to end, not squashed):
               <HeightFromTest settings={settings} onApply={(penDepth) => setSettings((s) => ({ ...s, penDepth }))} />
             </li>
           </ol>
@@ -311,7 +312,7 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
         <div>
           <h3>STL (spring-loaded holders only)</h3>
           <ol>
-            <li>Not for the rigid pen plotter v1: a slicer draws at 0.2 mm and would push the pen {settings.penDepth} mm into the bed. Use the G-code.</li>
+            <li>Not for pen holder v4: a slicer’s start G-code homes without a pause, so the pen can’t be dropped after homing. Use the G-code.</li>
             <li>With a spring-loaded holder, slice it with that holder’s profile, e.g. TeQiller’s “A1 Plotter Writing Settings”.</li>
             <li>Import the STL and set its position to {placement ? `X ${placement.x} / Y ${placement.y}` : '—'} (bounding-box centre, pen offset included).</li>
             <li>Slice and print as the project describes.</li>
@@ -323,31 +324,94 @@ function ExportPanel({ order, recipientIdx }: { order: StoredOrder; recipientIdx
 }
 
 export default function Admin() {
-  const [orders, setOrders] = useState<StoredOrder[]>(loadOrders);
-  const [selected, setSelected] = useState<string | null>(() => orders[0]?.number ?? null);
+  const [orders, setOrders] = useState<StoredOrder[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
   const [recipientIdx, setRecipientIdx] = useState(0);
+  const [onServer, setOnServer] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [triedPassword, setTriedPassword] = useState(false);
+  const [password, setPassword] = useState('');
+  const [problem, setProblem] = useState('');
+  const last = useRef('');
   const order = orders.find((o) => o.number === selected) ?? null;
 
   useEffect(() => setRecipientIdx(0), [selected]);
 
-  // Orders placed in another tab show up when this one regains focus.
+  /** Runs a load or change and shows the resulting list. */
+  const run = useCallback(async (job: () => Promise<StoredOrder[]>) => {
+    try {
+      const list = await job();
+      setLocked(false);
+      setProblem('');
+      // Polling returns the same list most of the time; keep the old one so the pen preview isn't rebuilt.
+      const text = JSON.stringify(list);
+      if (text === last.current) return;
+      last.current = text;
+      setOrders(list);
+      setSelected((s) => (s && list.some((o) => o.number === s) ? s : (list[0]?.number ?? null)));
+    } catch (e) {
+      if (e instanceof NeedsPassword) setLocked(true);
+      else setProblem('The order server isn’t answering. Orders shown may be out of date.');
+    }
+  }, []);
+
   useEffect(() => {
-    const refresh = () => setOrders(loadOrders());
+    hasServer().then(setOnServer);
+    run(loadOrders);
+  }, [run]);
+
+  // New orders show up when this tab regains focus; with the server also every few seconds,
+  // so orders placed on other devices appear during a demo.
+  useEffect(() => {
+    if (locked) return;
+    const refresh = () => run(loadOrders);
     window.addEventListener('focus', refresh);
     window.addEventListener('storage', refresh);
+    const timer = onServer ? window.setInterval(refresh, 5000) : undefined;
     return () => {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('storage', refresh);
+      window.clearInterval(timer);
     };
-  }, []);
+  }, [run, onServer, locked]);
 
-  const setStatus = (status: OrderStatus) => order && setOrders(updateOrder(order.number, { status }));
+  const setStatus = (status: OrderStatus) => order && run(() => updateOrder(order.number, { status }));
   const remove = () => {
     if (!order || !window.confirm(`Delete order ${order.number}? This can’t be undone.`)) return;
-    const next = deleteOrder(order.number);
-    setOrders(next);
-    setSelected(next[0]?.number ?? null);
+    run(() => deleteOrder(order.number));
   };
+  const unlock = (e: FormEvent) => {
+    e.preventDefault();
+    setAdminPassword(password);
+    setTriedPassword(true);
+    run(loadOrders);
+  };
+
+  if (locked) {
+    return (
+      <div className="page admin">
+        <div className="container admin-login">
+          <form className="panel" onSubmit={unlock}>
+            <img src={logo} alt="plotter" className="logo" />
+            <h1 className="panel-title">Admin · Orders</h1>
+            <label htmlFor="admin-password">Password</label>
+            <input id="admin-password" type="password" className="input" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
+            {triedPassword && (
+              <p className="field-error" role="alert">
+                That password is wrong.
+              </p>
+            )}
+            <button type="submit" className="btn btn-primary btn-block">
+              Show orders
+            </button>
+            <a href="#/" className="btn-link">
+              Back to the shop
+            </a>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page admin">
@@ -358,7 +422,7 @@ export default function Admin() {
           </a>
           <span className="admin-title">Admin · Orders</span>
           <div className="header-right">
-            <span className="proto-pill">Orders are stored in this browser only</span>
+            <span className="proto-pill">{onServer ? 'Orders are stored on the server' : 'Orders are stored in this browser only'}</span>
             <a href="#/" className="btn btn-ghost">
               <UiIcon name="arrowLeft" /> Back to the shop
             </a>
@@ -370,10 +434,15 @@ export default function Admin() {
         <aside className="admin-list" aria-label="Orders">
           <div className="admin-list-head">
             <h1 className="panel-title">Orders ({orders.length})</h1>
-            <button type="button" className="btn btn-ghost" onClick={() => setOrders(restoreDemoOrders())}>
+            <button type="button" className="btn btn-ghost" onClick={() => run(restoreDemoOrders)}>
               Restore demo orders
             </button>
           </div>
+          {problem && (
+            <p className="field-error" role="alert">
+              {problem}
+            </p>
+          )}
           {orders.length === 0 && <p className="empty-note">No orders yet. Place one in the shop and it shows up here.</p>}
           <ul>
             {orders.map((o) => (
@@ -445,7 +514,7 @@ export default function Admin() {
                     {MODE_LABEL[order.mode]} · {order.count} × {FORMATS[order.format].label}
                     <br />
                     {HANDS[order.look.hand].short}
-                    {order.look.hand === 'own' && ` (${writtenCount(order.look.handwriting) || 'no'} letters written)`} · {INKS[order.look.ink].label} ink
+                    {order.look.hand === 'own' && ` (${writtenCount(order.look.handwriting) || 'no'} letters written)`} · {penOf(order.look.ink).label}
                     <br />
                     {order.envelope ? 'With envelopes' : 'No envelopes'} · {order.direct ? 'sent to each recipient' : 'delivered to the customer'}
                     {order.express ? ' · express' : ''}

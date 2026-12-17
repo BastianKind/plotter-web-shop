@@ -1,4 +1,4 @@
-import { HANDS, INKS } from '../data/catalog';
+import { HANDS, penOf } from '../data/catalog';
 import { isComplete } from '../lib/recipients';
 import type { Look, Recipient } from '../types';
 
@@ -15,7 +15,7 @@ export function Envelope({ recipient, look, width }: { recipient: Recipient | nu
       <div className="env-stamp" style={{ fontSize: width * 0.05 }}>
         A
       </div>
-      <div className="env-addr" style={{ fontFamily: HANDS[look.hand].family, color: INKS[look.ink].color, fontSize: width * 0.064 * HANDS[look.hand].factor }}>
+      <div className="env-addr" style={{ fontFamily: HANDS[look.hand].family, color: penOf(look.ink).color, fontSize: width * 0.064 * HANDS[look.hand].factor }}>
         {!recipient ? (
           <span className="env-miss">No recipient yet</span>
         ) : (

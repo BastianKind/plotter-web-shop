@@ -1,5 +1,7 @@
-// There is no backend yet, so placed orders live in this browser's localStorage.
-// (Cookies hold only ~4 KB, too little for a design.) The admin page reads them from here.
+// Where placed orders live. When the shop runs on our order server (Docker image, see
+// server/server.mjs) they go there, so the admin page sees orders from every device.
+// Without it (GitHub Pages, `npm run dev`) they stay in this browser's localStorage, as before.
+// (Cookies hold only ~4 KB, too little for a design.)
 import { defaultItems } from '../data/defaults';
 import { SAMPLE_RECIPIENTS } from '../data/sample';
 import { singleQuote } from './pricing';
@@ -51,7 +53,7 @@ function demoOrders(): StoredOrder[] {
       status: 'new',
       customer: { name: 'Jamie Park', company: '', street: 'Müllerstrasse 32a', plz: '8570', city: 'Weinfelden', country: 'Switzerland' },
       format: 'a5',
-      look: { hand: 'jamie', ink: 'charcoal' },
+      look: { hand: 'jamie', ink: 'stabilo88' },
       items: defaultItems('a5', 'single'),
       recipients: [],
       envelope: true,
@@ -70,7 +72,7 @@ function demoOrders(): StoredOrder[] {
       status: 'new',
       customer: { name: 'Nina Brunner', company: '', street: 'Rosenweg 12', plz: '9500', city: 'Wil', country: 'Switzerland' },
       format: 'a4',
-      look: { hand: 'noah', ink: 'sepia' },
+      look: { hand: 'noah', ink: 'fcF' },
       items: defaultItems('a4', 'single'),
       recipients: [],
       envelope: true,
@@ -89,7 +91,7 @@ function demoOrders(): StoredOrder[] {
       status: 'plotting',
       customer: { name: 'Lena Keller', company: 'Keller Florals', street: 'Bahnhofstrasse 1', plz: '9000', city: 'St. Gallen', country: 'Switzerland' },
       format: 'card',
-      look: { hand: 'noah', ink: 'blue' },
+      look: { hand: 'noah', ink: 'fcS' },
       items: defaultItems('card', 'copies'),
       recipients: [],
       envelope: false,
@@ -108,7 +110,7 @@ function demoOrders(): StoredOrder[] {
       status: 'new',
       customer: { name: 'Sandra Meier', company: 'Muster AG', street: 'Industriestrasse 4', plz: '8500', city: 'Frauenfeld', country: 'Switzerland' },
       format: 'a5',
-      look: { hand: 'lea', ink: 'blue' },
+      look: { hand: 'lea', ink: 'stabilo88' },
       items: defaultItems('a5', 'bulk'),
       recipients: SAMPLE_RECIPIENTS.map((r) => ({ ...r })),
       envelope: true,
@@ -117,12 +119,13 @@ function demoOrders(): StoredOrder[] {
   ];
 }
 
+// --- Browser storage (no server). ---
+
 function write(orders: StoredOrder[]) {
   localStorage.setItem(KEY, JSON.stringify(orders));
 }
 
-/** All orders, newest first. Seeds the demo orders the first time. */
-export function loadOrders(): StoredOrder[] {
+function localLoad(): StoredOrder[] {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw == null) {
@@ -137,9 +140,8 @@ export function loadOrders(): StoredOrder[] {
   }
 }
 
-/** Save a new order. Returns false if the browser refused (storage full or blocked). */
-export function saveOrder(order: StoredOrder): boolean {
-  const list = loadOrders().filter((o) => o.number !== order.number);
+function localSave(order: StoredOrder): boolean {
+  const list = localLoad().filter((o) => o.number !== order.number);
   try {
     write([order, ...list]);
     return true;
@@ -154,8 +156,7 @@ export function saveOrder(order: StoredOrder): boolean {
   }
 }
 
-export function updateOrder(number: string, patch: Partial<StoredOrder>): StoredOrder[] {
-  const list = loadOrders().map((o) => (o.number === number ? { ...o, ...patch } : o));
+function localWrite(list: StoredOrder[]): StoredOrder[] {
   try {
     write(list);
   } catch {
@@ -164,24 +165,82 @@ export function updateOrder(number: string, patch: Partial<StoredOrder>): Stored
   return list;
 }
 
-export function deleteOrder(number: string): StoredOrder[] {
-  const list = loadOrders().filter((o) => o.number !== number);
+// --- Order server. ---
+
+const TOKEN_KEY = 'plotter.admin.password';
+
+/** The admin password was missing or wrong. */
+export class NeedsPassword extends Error {}
+
+/** The order number is taken; pick another one. */
+export class NumberTaken extends Error {}
+
+let server: Promise<boolean> | null = null;
+
+/** True when the shop is served by the order server. Asked once per page load. */
+export function hasServer(): Promise<boolean> {
+  // Relative URL: on GitHub Pages this asks /plotter-web-shop/api/health, which doesn't exist.
+  server ??= fetch('api/health', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => j?.ok === true)
+    .catch(() => false);
+  return server;
+}
+
+export function setAdminPassword(password: string) {
+  sessionStorage.setItem(TOKEN_KEY, password);
+}
+
+async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const password = sessionStorage.getItem(TOKEN_KEY);
+  const r = await fetch(`api/${path}`, {
+    ...init,
+    headers: { 'content-type': 'application/json', ...(password ? { authorization: `Bearer ${password}` } : {}) },
+  });
+  if (r.status === 401) throw new NeedsPassword();
+  if (r.status === 409) throw new NumberTaken();
+  if (!r.ok) throw new Error(`Server answered ${r.status}`);
+  return (r.status === 204 ? undefined : await r.json()) as T;
+}
+
+// --- What the pages use. ---
+
+/** All orders, newest first. In the browser, seeds the demo orders the first time. */
+export async function loadOrders(): Promise<StoredOrder[]> {
+  if (!(await hasServer())) return localLoad();
+  return api<StoredOrder[]>('orders');
+}
+
+/** Save a new order. Throws NumberTaken if the server already has that number; false if it couldn't be saved. */
+export async function saveOrder(order: StoredOrder): Promise<boolean> {
+  if (!(await hasServer())) return localSave(order);
   try {
-    write(list);
-  } catch {
-    /* ignore */
+    await api('orders', { method: 'POST', body: JSON.stringify(order) });
+    return true;
+  } catch (e) {
+    if (e instanceof NumberTaken) throw e;
+    return false;
   }
-  return list;
+}
+
+export async function updateOrder(number: string, patch: Partial<StoredOrder>): Promise<StoredOrder[]> {
+  if (!(await hasServer())) return localWrite(localLoad().map((o) => (o.number === number ? { ...o, ...patch } : o)));
+  await api(`orders/${encodeURIComponent(number)}`, { method: 'PATCH', body: JSON.stringify(patch) });
+  return loadOrders();
+}
+
+export async function deleteOrder(number: string): Promise<StoredOrder[]> {
+  if (!(await hasServer())) return localWrite(localLoad().filter((o) => o.number !== number));
+  await api(`orders/${encodeURIComponent(number)}`, { method: 'DELETE' });
+  return loadOrders();
 }
 
 /** Put the demo orders back, keeping real ones. */
-export function restoreDemoOrders(): StoredOrder[] {
-  const real = loadOrders().filter((o) => !o.demo);
-  const list = [...real, ...demoOrders()].sort((a, b) => b.placedAt - a.placedAt);
-  try {
-    write(list);
-  } catch {
-    /* ignore */
+export async function restoreDemoOrders(): Promise<StoredOrder[]> {
+  if (!(await hasServer())) {
+    const real = localLoad().filter((o) => !o.demo);
+    return localWrite([...real, ...demoOrders()].sort((a, b) => b.placedAt - a.placedAt));
   }
-  return list;
+  for (const o of demoOrders()) await api(`orders/${o.number}`, { method: 'PUT', body: JSON.stringify(o) });
+  return loadOrders();
 }
