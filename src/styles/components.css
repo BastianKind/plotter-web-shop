@@ -1019,6 +1019,13 @@ select.input {
   height: 100%;
 }
 
+.psvg.is-outline path:not([fill='none']) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--pen-px);
+  vector-effect: non-scaling-stroke;
+}
+
 .pimg {
   width: 100%;
   height: 100%;
@@ -1064,7 +1071,8 @@ select.input {
 .pitem-tag {
   position: absolute;
   left: -2px;
-  bottom: calc(100% + 6px);
+  /* Below the item: the turn handle sits above it. */
+  top: calc(100% + 10px);
   font-family: var(--font-body);
   font-size: 11px;
   font-weight: 600;
@@ -1110,10 +1118,74 @@ select.input {
   cursor: nwse-resize;
 }
 
+.h-n,
+.h-s {
+  left: calc(50% - 5.5px);
+  cursor: ns-resize;
+}
+
+.h-n {
+  top: -8px;
+}
+
+.h-s {
+  bottom: -8px;
+}
+
+.h-e,
+.h-w {
+  top: calc(50% - 5.5px);
+  cursor: ew-resize;
+}
+
+.h-e {
+  right: -8px;
+}
+
+.h-w {
+  left: -8px;
+}
+
+.is-selected > .pitem-warn {
+  top: calc(100% + 34px);
+}
+
+/* Turn handle: a round knob on a short stem above the top edge. */
+.rot-stem {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 1.5px;
+  height: 18px;
+  margin-left: -0.75px;
+  background: var(--blue);
+  pointer-events: none;
+}
+
+.handle-rot {
+  position: absolute;
+  left: calc(50% - 10px);
+  bottom: calc(100% + 16px);
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--blue);
+  background: #fff;
+  border: 1.5px solid var(--blue);
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.handle-rot:active {
+  cursor: grabbing;
+}
+
 .pitem-warn {
   position: absolute;
   left: 0;
-  top: calc(100% + 6px);
+  top: calc(100% + 10px);
   font-family: var(--font-body);
   font-size: 11px;
   font-weight: 600;

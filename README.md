@@ -40,7 +40,7 @@ To try it locally: `npm run build` with `BASE_PATH=/`, then `ADMIN_PASSWORD=test
 - **One note:** choose the paper (A4, A5, business card), write and arrange the note, check out, see the confirmation.
 - **Many copies:** the same design many times without recipients, e.g. business cards with name, business, role and logo. Pick a quantity (10–2000), get volume prices, and everything is delivered to you.
 - **Bulk order:** pick "Sending to many", upload a recipient list (Excel `.xlsx` or CSV) or use the example list, write one message with `{first_name}`, and check every personal card before checkout.
-- **Editor:** drag and resize text and icons on the paper, add text boxes, icons from a searchable library of 1,300+ [Iconoir](https://iconoir.com) icons (MIT license) or your own SVG, undo/redo (Ctrl+Z / Ctrl+Y), zoom, alignment, handwriting style, pen and a full-size preview.
+- **Editor:** drag, resize (corners evenly, edges one axis) and turn text and icons on the paper, add text boxes, icons from a searchable library of 1,300+ [Iconoir](https://iconoir.com) icons (MIT license) or your own SVG (turned into one ink colour and cropped to the artwork; filled areas are hatched by the pen), undo/redo (Ctrl+Z / Ctrl+Y), zoom, alignment, handwriting style, pen and a full-size preview.
 - **Your own handwriting:** write each letter once on a writing pad; the preview and the pen then use your own strokes. Plan and screenshots: [docs/own-handwriting.md](docs/own-handwriting.md).
 - **Pop-ups:** help/FAQ, preview, "start a fresh design?" confirmation, tooltips, toasts.
 

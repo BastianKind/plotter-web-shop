@@ -47,6 +47,12 @@ const ICONS = {
       <path d="M20 9H10a6 6 0 0 0 0 12h3" />
     </>
   ),
+  rotate: (
+    <>
+      <path d="M19.5 12A7.5 7.5 0 1 1 17 6.4" />
+      <path d="M18.5 3v4h-4" />
+    </>
+  ),
   minus: <path d="M5 12h14" />,
   plus: <path d="M12 5v14M5 12h14" />,
   eye: (

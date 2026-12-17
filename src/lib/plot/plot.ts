@@ -2,12 +2,13 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PaperIcon } from '../../components/PaperIcon';
-import { FORMATS, HANDS } from '../../data/catalog';
-import type { FormatKey, Item, Look, Recipient } from '../../types';
+import { FORMATS, HANDS, penOf } from '../../data/catalog';
+import type { Box, FormatKey, Item, Look, Recipient } from '../../types';
 import { tokenize } from '../personalize';
 import { handwritingFont, writtenCount } from '../handwriting';
 import { HAND_TO_STROKE, layoutText, loadFont, type StrokeFont, type StrokeFontKey } from './font';
-import { svgToPolylines, type Polyline, type Pt } from './svgpath';
+import { cutAway, hatch, type Region } from './fill';
+import { readSvg, type Polyline, type Pt } from './svgpath';
 
 export interface PlotJob {
   format: FormatKey;
@@ -41,14 +42,39 @@ function fillTokens(text: string, recipient: Recipient | null): string {
     .join('');
 }
 
-/** Fit viewBox units into a box like `preserveAspectRatio="xMidYMid meet"`. */
-function placeSvg(markup: string, box: { x: number; y: number; w: number; h: number }): Polyline[] {
-  const { lines, viewBox } = svgToPolylines(markup, 0.15);
+/** Turn points around the centre of the box by the item's rotation (degrees, clockwise on paper). */
+export function rotateInBox(lines: Polyline[], box: Box): Polyline[] {
+  if (!box.rot) return lines;
+  const a = (box.rot * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
+  return lines.map((l) => l.map(([x, y]) => [cx + (x - cx) * cos - (y - cy) * sin, cy + (x - cx) * sin + (y - cy) * cos] as Pt));
+}
+
+/**
+ * Stretch the SVG's viewBox onto the box (like `preserveAspectRatio="none"`), turn it with the box,
+ * and turn it into strokes: outlines and centre lines, with filled areas hatched `penWidth` apart.
+ * With `outline`, filled areas are only outlined, white shapes on top included.
+ */
+function placeSvg(markup: string, box: Box, penWidth: number, outline = false): Polyline[] {
+  const { shapes, viewBox } = readSvg(markup, ([, , vw, vh]) => 0.1 / Math.max(box.w / vw, box.h / vh));
   const [vx, vy, vw, vh] = viewBox;
-  const s = Math.min(box.w / vw, box.h / vh);
-  const ox = box.x + (box.w - vw * s) / 2;
-  const oy = box.y + (box.h - vh * s) / 2;
-  return lines.map((l) => l.map(([x, y]) => [ox + (x - vx) * s, oy + (y - vy) * s] as Pt));
+  const sx = box.w / vw;
+  const sy = box.h / vh;
+  const toPaper = (lines: Polyline[]) => rotateInBox(lines.map((l) => l.map(([x, y]) => [box.x + (x - vx) * sx, box.y + (y - vy) * sy] as Pt)), box);
+
+  const regions: Region[] = [];
+  const outlines: { lines: Polyline[]; at: number }[] = [];
+  for (const s of shapes) {
+    const lines = toPaper(s.lines);
+    if (s.fill) regions.push({ lines, evenOdd: s.evenOdd, ink: s.fill === 'ink' });
+    if (s.fill === 'ink' || s.stroke === 'ink' || (outline && s.fill === 'paper')) outlines.push({ lines, at: regions.length });
+  }
+  // White shapes drawn later cover what's below them.
+  const strokes = outlines.flatMap((o) => cutAway(o.lines, regions.slice(o.at).filter((r) => !r.ink)));
+  return outline ? strokes : [...strokes, ...hatch(regions, penWidth * 0.8, penWidth / 2)];
 }
 
 /** Liang–Barsky: keep only the parts of each polyline that lie on the paper. */
@@ -145,6 +171,7 @@ export function buildPlot(job: PlotJob): Plot {
   const hw = job.look.handwriting;
   const font: StrokeFontKey | StrokeFont = key === 'customer' ? (hw ? handwritingFont(hw, loadFont(HAND_TO_STROKE.own)) : HAND_TO_STROKE.own) : key;
   const factor = HANDS[job.look.hand].factor;
+  const penWidth = penOf(job.look.ink).width;
   const warnings: string[] = [];
   const missing = new Set<string>();
   const borrowed = new Set<string>();
@@ -161,11 +188,11 @@ export function buildPlot(job: PlotJob): Plot {
       res.missing.forEach((c) => missing.add(c));
       res.borrowed.forEach((c) => borrowed.add(c));
       if (res.clipped) warnings.push(`Some text doesn’t fit its box and is left out: “${it.text.split('\n')[0].slice(0, 30)}…”`);
-      strokes.push(...res.lines);
+      strokes.push(...rotateInBox(res.lines, it));
     } else if (it.kind === 'icon') {
-      strokes.push(...placeSvg(renderToStaticMarkup(createElement(PaperIcon, { icon: it.icon })), it));
+      strokes.push(...placeSvg(renderToStaticMarkup(createElement(PaperIcon, { icon: it.icon })), it, penWidth));
     } else if (it.kind === 'svg') {
-      strokes.push(...placeSvg(it.markup, it));
+      strokes.push(...placeSvg(it.markup, it, penWidth, it.outline));
     } else {
       warnings.push(`The picture “${it.name}” is a photo, not lines, so the pen skips it.`);
     }

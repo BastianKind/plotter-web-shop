@@ -83,6 +83,7 @@ export function PaperIcon({ icon, color }: { icon: IconKey; color?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
+      preserveAspectRatio="none"
       width="100%"
       height="100%"
       fill="none"

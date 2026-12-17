@@ -87,8 +87,12 @@ function TextContent({ item, format, look, recipient, scale }: { item: TextItem;
 export function ItemContent({ item, format, look, recipient, scale }: { item: Item; format: FormatKey; look: Look; recipient: Recipient | null; scale: number }) {
   if (item.kind === 'text') return <TextContent item={item} format={format} look={look} recipient={recipient} scale={scale} />;
   if (item.kind === 'icon') return <PaperIcon icon={item.icon} color={penOf(look.ink).color} />;
-  // Markup comes from the bundled Iconoir package, not from users.
-  if (item.kind === 'svg') return <span className="psvg" style={{ color: penOf(look.ink).color }} dangerouslySetInnerHTML={{ __html: item.markup }} />;
+  // Markup is either from the bundled Iconoir package or rebuilt from an upload by importSvg (paths only).
+  if (item.kind === 'svg') {
+    const pen = penOf(look.ink);
+    const style = { color: pen.color, '--pen-px': `${Math.max(0.75, pen.width * scale)}px` } as CSSProperties;
+    return <span className={`psvg${item.outline ? ' is-outline' : ''}`} style={style} dangerouslySetInnerHTML={{ __html: item.markup }} />;
+  }
   return <img className="pimg" src={item.src} alt={item.name} draggable={false} />;
 }
 
@@ -109,7 +113,7 @@ export function PaperSurface({ format, look, items, width, recipient = null, cla
   return (
     <div className={`paper ${className}`} style={{ width, height: F.h * scale, ...style }}>
       {items.map((it) => (
-        <div key={it.id} className="pitem" style={{ left: it.x * scale, top: it.y * scale, width: it.w * scale, height: it.h * scale }}>
+        <div key={it.id} className="pitem" style={{ left: it.x * scale, top: it.y * scale, width: it.w * scale, height: it.h * scale, transform: it.rot ? `rotate(${it.rot}deg)` : undefined }}>
           <ItemContent item={it} format={format} look={look} recipient={recipient} scale={scale} />
         </div>
       ))}

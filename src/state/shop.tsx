@@ -41,8 +41,8 @@ export type Action =
   | { type: 'UPDATE_ITEM'; id: string; patch: Partial<Item>; commit?: boolean }
   | { type: 'ADD_TEXT' }
   | { type: 'ADD_ICON'; icon: IconKey }
-  | { type: 'ADD_IMAGE'; src: string; name: string }
-  | { type: 'ADD_SVG'; markup: string; name: string }
+  /** `aspect` (width / height) sizes the box to the artwork; icons are square. */
+  | { type: 'ADD_SVG'; markup: string; name: string; aspect?: number; uploaded?: boolean }
   | { type: 'DUPLICATE' }
   | { type: 'REMOVE' }
   | { type: 'UNDO' }
@@ -152,19 +152,17 @@ function reducer(s: ShopState, a: Action): ShopState {
       return commitItems(s, [...s.items, item], item.id);
     }
     case 'ADD_ICON':
-    case 'ADD_IMAGE':
     case 'ADD_SVG': {
       const F = FORMATS[s.format];
       const size = Math.round(Math.min(F.w, F.h) * 0.16);
+      const aspect = a.type === 'ADD_SVG' ? (a.aspect ?? 1) : 1;
+      // A logo that isn't square gets up to 45% of the paper's width and 35% of its height.
+      const w = aspect === 1 ? size : Math.round(Math.min(F.w * 0.45, F.h * 0.35 * aspect) * 2) / 2;
+      const h = aspect === 1 ? size : Math.round((w / aspect) * 2) / 2;
       // Line new marks up along the top edge so they don't land on top of each other.
       const slot = s.items.filter((i) => i.kind !== 'text').length % 4;
-      const base = { id: newId(), x: Math.round(F.w * 0.1 + slot * (size + 4)), y: Math.round(F.h * 0.06), w: size, h: size };
-      const item: Item =
-        a.type === 'ADD_ICON'
-          ? { ...base, kind: 'icon', icon: a.icon }
-          : a.type === 'ADD_SVG'
-            ? { ...base, kind: 'svg', markup: a.markup, name: a.name }
-            : { ...base, kind: 'image', src: a.src, name: a.name };
+      const base = { id: newId(), x: Math.min(Math.round(F.w * 0.1 + slot * (size + 4)), F.w - w), y: Math.round(F.h * 0.06), w, h };
+      const item: Item = a.type === 'ADD_ICON' ? { ...base, kind: 'icon', icon: a.icon } : { ...base, kind: 'svg', markup: a.markup, name: a.name, ...(a.uploaded && { uploaded: true }) };
       return commitItems(s, [...s.items, item], item.id);
     }
     case 'DUPLICATE': {
